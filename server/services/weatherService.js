@@ -300,9 +300,11 @@ async function typicalDays(place, dates) {
 // ==========================================
 
 // trip: { destination, start_date, end_date } as returned by the trip model
-// today: optional 'YYYY-MM-DD', for tests
-async function getTripWeather(trip, today = toIso(new Date())) {
+// today: optional 'YYYY-MM-DD' (defaults to today in the destination's timezone)
+async function getTripWeather(trip, today) {
   const place = await geocode(trip.destination);
+  const zone = place.timezone === 'auto' ? 'UTC' : place.timezone;
+  today = today || new Date().toLocaleDateString('en-CA', { timeZone: zone });
 
   // Long trips: only the first MAX_TRIP_DAYS days
   const lastDay = addDays(trip.start_date, MAX_TRIP_DAYS - 1);
@@ -338,7 +340,7 @@ async function getTripWeather(trip, today = toIso(new Date())) {
   } else if (source === 'mixed') {
     note = `Live forecast for ${where} where available. Later days show typical weather from the last ${CLIMATE_YEARS} years.`;
   } else if (daysAway > 0) {
-    note = `Your trip is ${daysAway} days away, so this is typical weather for ${where} from the last ${CLIMATE_YEARS} years. A live forecast appears about ${FORECAST_DAYS} days before departure.`;
+    note = `Your trip is ${daysAway} days away, so this is typical weather for ${where} from the last ${CLIMATE_YEARS} years. A live forecast appears about ${FORECAST_DAYS - 1} days before departure.`;
   } else {
     note = `Typical weather for ${where} from the last ${CLIMATE_YEARS} years.`;
   }
