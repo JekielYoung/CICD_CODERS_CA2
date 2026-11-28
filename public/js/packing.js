@@ -459,25 +459,15 @@
   // 8. SMART PACKING SUGGESTIONS
   // ==========================================
   //
-  // The weather + AI endpoint is Sprint 3 work and does not exist yet.
-  // Until it does, the panel shows a clearly-marked PREVIEW built from the
-  // trip's destination, so the layout and the "add to list" flow can be
-  // reviewed. The moment GET /api/trips/:tripId/packing/suggestions exists,
-  // this falls through to the real data with no other change.
+  // Weather is real data from GET /api/trips/:tripId/weather.
+  // The suggestions endpoint is not built yet, so until it is, the suggested
+  // items are clearly-marked PREVIEW samples.
 
   function previewSuggestions() {
     const destination = state.trip?.destination || "your destination";
 
     return {
       preview: true,
-      note: `Sample values for ${destination}. The real build uses a forecast or seasonal averages and refreshes closer to departure.`,
-      weather: [
-        { label: "Mon 14", temp: "4–9°C", summary: "Rain" },
-        { label: "Tue 15", temp: "3–8°C", summary: "Cloudy" },
-        { label: "Wed 16", temp: "2–7°C", summary: "Rain" },
-        { label: "Thu 17", temp: "3–8°C", summary: "Dry" },
-        { label: "Fri 18", temp: "4–9°C", summary: "Showers" },
-      ],
       items: [
         { item_name: "Waterproof jacket", category: "Clothing", reason: "Rain expected on 3 of 5 days" },
         { item_name: "Thermal base layers", category: "Clothing", reason: "Lows near 2°C" },
@@ -489,20 +479,31 @@
   }
 
   async function loadSuggestions() {
-    let data;
+    // Ask for the weather and the suggested items at the same time
+    const [weatherResult, itemsResult] = await Promise.allSettled([
+      api(endpoint("/weather")),
+      api(endpoint("/packing/suggestions")),
+    ]);
 
-    try {
-      data = await api(endpoint("/packing/suggestions"));
-      state.isPreview = false;
-    } catch {
-      // Endpoint not built yet (or unreachable): show the labelled preview
-      data = previewSuggestions();
-      state.isPreview = true;
+    // Weather: show the error message if it fails, never sample numbers
+    if (weatherResult.status === "fulfilled") {
+      state.weather = weatherResult.value.days || [];
+      state.weatherNote = weatherResult.value.note || "";
+    } else {
+      state.weather = [];
+      state.weatherNote =
+        weatherResult.reason?.message || "Weather is unavailable right now.";
     }
 
-    state.suggestions = data.items || [];
-    state.weather = data.weather || [];
-    state.weatherNote = data.note || "";
+    // Suggested items: samples only while the endpoint does not exist (404)
+    state.isPreview =
+      itemsResult.status === "rejected" && itemsResult.reason?.status === 404;
+
+    if (state.isPreview) {
+      state.suggestions = previewSuggestions().items;
+    } else {
+      state.suggestions = itemsResult.value?.items || [];
+    }
 
     renderSuggestions();
     showBanner();
