@@ -2,9 +2,13 @@
 // Home page: greeting, trip counts, filter / sort / search, and the trip cards.
 // Data: GET /api/auth/me  -> { user: { id, name, email } }
 //       GET /api/trips    -> { trips: [{ trip_id, user_id, title, destination,
-//                                         start_date, end_date, traveler_count, ... }] }
+//                                         start_date, end_date, traveler_count,
+//                                         cover_url, cover_alt, cover_photographer,
+//                                         cover_photographer_url, cover_page_url, ... }] }
 // Dates come from the API as 'YYYY-MM-DD' strings, so they can be compared as strings.
+// Cover fields are null for trips without a photo; those cards keep the grey placeholder.
 import { api } from './shared/api.js';
+import { attachPlacePicker } from './shared/place-picker.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -139,11 +143,59 @@ function el(tag, className, text) {
   return node;
 }
 
+// Only https links are used, even though they come from our own server
+function safeUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// Destination photo + "Photo: <author · licence>" credit linking to the image on Wikimedia Commons
+function addCoverPhoto(cover, trip) {
+  const src = safeUrl(trip.cover_url);
+  if (!src) return false;
+
+  const img = el('img', 'trip-cover__img');
+  img.src = src;
+  img.alt = trip.cover_alt || `Photo of ${trip.destination}`;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  // Broken photo: fall back to the grey placeholder
+  img.addEventListener('error', () => {
+    img.remove();
+    cover.querySelector('.trip-cover__credit')?.remove();
+    cover.classList.remove('has-photo');
+  });
+  cover.prepend(img);
+  cover.classList.add('has-photo');
+
+  if (trip.cover_photographer) {
+    const credit = el('span', 'trip-cover__credit', 'Photo: ');
+    const who = el('a', null, trip.cover_photographer);
+    const href = safeUrl(trip.cover_photographer_url) || safeUrl(trip.cover_page_url);
+    if (href) {
+      who.href = href;
+      who.target = '_blank';
+      who.rel = 'noopener';
+      credit.append(who);
+    } else {
+      credit.append(trip.cover_photographer);
+    }
+    cover.append(credit);
+  }
+  return true;
+}
+
 function tripCard(trip, today) {
   const col = el('div', 'col');
   const card = el('article', 'card h-100');
 
   const cover = el('div', 'trip-cover');
+  addCoverPhoto(cover, trip);
   cover.append(el('span', 'badge rounded-pill text-bg-light border', statusLabel(trip, today)));
   if (view === 'shared' || trip.user_id !== state.me.id) {
     cover.append(el('span', 'trip-cover__label', 'Shared with you'));
@@ -205,6 +257,7 @@ function renderGrid() {
   newTripCol.hidden = view === 'shared';
 
   list.forEach((trip) => grid.append(tripCard(trip, today)));
+  $('photo-credit').hidden = !list.some((t) => safeUrl(t.cover_url));
 
   if (list.length) {
     emptyState.hidden = true;
@@ -272,6 +325,46 @@ searchInput.addEventListener('input', () => {
 // Pressing Enter in the search box should not reload the page
 searchInput.form.addEventListener('submit', (e) => e.preventDefault());
 
+// ---------- quick "Start a new trip" form ----------
+// Hands off to trip-form.html, but only with a destination picked from the suggestions.
+
+const quickForm = $('quick-trip-form');
+const qtDest = $('qt-destination');
+const qtPlace = $('qt-place');
+const qtStart = $('qt-start');
+const qtEnd = $('qt-end');
+
+const quickPicker = attachPlacePicker(qtDest, {
+  onChange: (place) => {
+    qtPlace.value = place ? place.id : '';
+    if (place) qtDest.classList.remove('is-invalid');
+  },
+});
+
+// End date cannot be before the start date
+qtStart.addEventListener('change', () => {
+  qtEnd.min = qtStart.value || '';
+  if (qtEnd.value && qtStart.value > qtEnd.value) qtEnd.value = qtStart.value;
+});
+
+quickForm.addEventListener('submit', (e) => {
+  const place = quickPicker.getPlace();
+  if (!place) {
+    e.preventDefault();
+    $('qt-error').textContent = qtDest.value.trim()
+      ? 'Choose a destination from the suggestions.'
+      : 'Enter a destination.';
+    qtDest.classList.add('is-invalid');
+    qtDest.focus();
+    return;
+  }
+  qtDest.value = place.label;
+  // Leave empty dates out of the URL
+  [qtStart, qtEnd].forEach((input) => { input.disabled = !input.value; });
+  // Re-enable after the browser has read the form (matters if the user comes back with Back)
+  setTimeout(() => { qtStart.disabled = false; qtEnd.disabled = false; }, 0);
+});
+
 // ---------- start ----------
 
 async function init() {
@@ -299,4 +392,4 @@ async function init() {
   }
 }
 
-init();
+init();

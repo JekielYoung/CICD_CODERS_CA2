@@ -64,13 +64,17 @@
       <div class="col-lg-7">
         <!-- This form does not create anything. A trip needs a name (trip.title is NOT NULL),
              so it hands off to trip-form.html as a plain GET. trip-form.js reads
-             ?destination=&start_date=&end_date= and prefills the fields. -->
-        <form class="card card-body" id="quick-trip-form" action="trip-form.html" method="get">
+             ?destination=&place=&start_date=&end_date= and prefills the fields.
+             home.js attaches the destination picker and only lets the form go
+             once a suggestion is picked (its id goes in the hidden "place" field). -->
+        <form class="card card-body" id="quick-trip-form" action="trip-form.html" method="get" novalidate>
           <h2 class="h6 mb-3">Start a new trip</h2>
-          <div class="row g-2 align-items-end">
+          <div class="row g-2 align-items-start">
             <div class="col-sm-4">
               <label class="form-label small fw-semibold" for="qt-destination">Where to?</label>
-              <input id="qt-destination" name="destination" type="text" class="form-control" maxlength="100" placeholder="e.g. Kyoto, Japan" required>
+              <input id="qt-destination" name="destination" type="text" class="form-control" maxlength="255" placeholder="e.g. Kyoto, Japan" required>
+              <input type="hidden" name="place" id="qt-place">
+              <div class="invalid-feedback" id="qt-error"></div>
             </div>
             <div class="col-6 col-sm-3">
               <label class="form-label small fw-semibold" for="qt-start">Start</label>
@@ -81,6 +85,9 @@
               <input id="qt-end" name="end_date" type="date" class="form-control">
             </div>
             <div class="col-sm-2 d-grid">
+              <!-- Empty label keeps the button level with the inputs (row is aligned to the top
+                   so an error under the destination does not push the other fields down) -->
+              <span class="form-label small d-none d-sm-block" aria-hidden="true">&nbsp;</span>
               <button type="submit" class="btn btn-dark">Continue</button>
             </div>
           </div>
@@ -123,6 +130,11 @@
     <!-- Shown by home.js when the filter or search finds nothing -->
     <p class="text-center text-secondary mt-5" id="empty-state" hidden>No trips found.</p>
 
+    <!-- Photos are from Wikimedia Commons; each card credits the author and licence. home.js shows this once any card has a photo. -->
+    <p class="text-center small text-secondary mt-4 mb-0" id="photo-credit" hidden>
+      Cover photos from <a class="link-secondary" href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a>, credited on each card
+    </p>
+
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -134,4 +146,4 @@
   </script>
   
 </body>
-</html>
+</html>
