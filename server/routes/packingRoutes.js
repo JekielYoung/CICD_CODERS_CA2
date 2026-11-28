@@ -5,6 +5,7 @@
 const express = require('express');
 const packing = require('../controllers/packingController');
 const requireAuth = require('../middleware/requireAuth');
+const { generateLimiter } = require('../middleware/rateLimiters');
 
 const router = express.Router();
 
@@ -13,6 +14,9 @@ router.get('/trips/:tripId/packing', requireAuth, packing.listItems);
 
 // Add a new packing item to a trip
 router.post('/trips/:tripId/packing', requireAuth, packing.createItem);
+
+// Ask the AI for packing suggestions (destination, dates and weather). Nothing is saved.
+router.post('/trips/:tripId/packing/generate', requireAuth, generateLimiter, packing.generateSuggestions);
 
 // Update an existing packing item
 router.patch('/packing/:itemId', requireAuth, packing.updateItem);
