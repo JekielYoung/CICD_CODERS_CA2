@@ -573,7 +573,7 @@
             aria-label="Close"
             type="button"
           >
-            ×
+            x
           </button>
 
           ${html}
@@ -990,7 +990,7 @@
     if (!button) return;
 
     const d = button.dataset;
-
+    
     // Expand or collapse notes
     if (button.classList.contains("read-more-btn")) {
       const container = button.closest(".activity-notes");
@@ -1012,6 +1012,11 @@
 
     // Navigation tabs
     if (d.tab) {
+      if (d.tab === "packing") {
+        window.location.href = `/packing.html?tripId=${tripId}`;
+        return;
+      }
+
       if (d.tab === "documents") {
         window.location.href = `document-locker.html?tripId=${tripId}`;
         return;
