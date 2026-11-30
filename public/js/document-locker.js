@@ -44,6 +44,9 @@ const uploadModalError = document.getElementById('upload-modal-error');
 let selectedFile = null;
 const maxFileSize = 10 * 1024 * 1024; // 10 MB
 
+// Configure PDF.js worker
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
 // Validate trip ID
 if (!Number.isInteger(tripId) || tripId <= 0) {
     documentError.textContent = 'Invalid trip ID.';
@@ -58,7 +61,6 @@ if (!Number.isInteger(tripId) || tripId <= 0) {
         window.location.href = "home.html";
     }
 }
-
 
 // Fetch trip information
 async function loadTripDetails() {
@@ -185,6 +187,71 @@ function createDocumentCard(doc) {
     const card = document.createElement('div');
     card.className = 'card h-100';
 
+    // Document preview
+    const previewLink = document.createElement('a');
+    previewLink.className = 'document-preview-link';
+
+    // Validate document URL
+    let documentUrl = null;
+
+    try {
+        const url = new URL(doc.file_url, window.location.origin);
+
+        if (url.protocol === 'http:' || url.protocol === 'https:') {
+            documentUrl = url.href;
+        }
+    } catch {
+        console.error('Invalid document URL:', doc.file_url);
+    }
+
+    // Get file extension
+    const extension = doc.file_name.split('.').pop().toLowerCase();
+
+    const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+    if (documentUrl && imageExtensions.includes(extension)) {
+        // Display image preview
+        const preview = document.createElement('img');
+        preview.src = documentUrl;
+        preview.alt = `Preview of ${doc.file_name}`;
+        preview.className = 'document-preview';
+
+        previewLink.appendChild(preview);
+
+    } else if (documentUrl && extension === 'pdf') {
+        // Display PDF first-page preview
+        const canvas = document.createElement('canvas');
+        canvas.className = 'document-preview-canvas';
+
+        previewLink.appendChild(canvas);
+
+        renderPdfPreview(documentUrl, canvas);
+
+    } else {
+        // Display placeholder for other file types
+        const placeholder = document.createElement('div');
+        placeholder.className =
+            'document-preview d-flex align-items-center justify-content-center';
+
+        const fileLabel = document.createElement('span');
+        fileLabel.className = 'fs-4 fw-semibold text-secondary';
+        fileLabel.textContent = extension.toUpperCase();
+
+        placeholder.appendChild(fileLabel);
+        previewLink.appendChild(placeholder);
+    }
+
+    // Make preview clickable
+    if (documentUrl) {
+        previewLink.href = documentUrl;
+        previewLink.target = '_blank';
+        previewLink.rel = 'noopener noreferrer';
+    } else {
+        previewLink.removeAttribute('href');
+        previewLink.classList.add('pe-none');
+    }
+
+    // Create card body
     const cardBody = document.createElement('div');
     cardBody.className = 'card-body d-flex flex-column gap-2';
 
@@ -211,26 +278,18 @@ function createDocumentCard(doc) {
             year: 'numeric'
         })}`;
 
-    // View document link
-    const link = document.createElement('a');
-    link.className = 'btn btn-outline-dark btn-sm';
-    link.textContent = 'View document';
+    // View document button
+    const viewBtn = document.createElement('a');
+    viewBtn.className = 'btn btn-outline-dark btn-sm';
+    viewBtn.textContent = 'View document';
 
-    // Validate document URL
-    try {
-        const url = new URL(doc.file_url, window.location.origin);
-
-        if (url.protocol === 'http:' || url.protocol === 'https:') {
-            link.href = url.href;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-        } else {
-            link.textContent = 'Invalid document URL';
-            link.classList.add('disabled');
-        }
-    } catch {
-        link.textContent = 'Invalid document URL';
-        link.classList.add('disabled');
+    if (documentUrl) {
+        viewBtn.href = documentUrl;
+        viewBtn.target = '_blank';
+        viewBtn.rel = 'noopener noreferrer';
+    } else {
+        viewBtn.textContent = 'Invalid document URL';
+        viewBtn.classList.add('disabled');
     }
 
     // Delete button
@@ -245,31 +304,70 @@ function createDocumentCard(doc) {
     // Action buttons
     const actions = document.createElement('div');
     actions.className = 'd-flex gap-2 mt-auto';
-    actions.append(link, deleteBtn);
-
-    // Validate document URL
-    try {
-        const url = new URL(doc.file_url, window.location.origin);
-
-        if (url.protocol === 'http:' || url.protocol === 'https:') {
-            link.href = url.href;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-        } else {
-            link.textContent = 'Invalid document URL';
-            link.classList.add('disabled');
-        }
-    } catch {
-        link.textContent = 'Invalid document URL';
-        link.classList.add('disabled');
-    }
+    actions.append(viewBtn, deleteBtn);
 
     // Assemble card
     cardBody.append(type, name, uploaded, actions);
-    card.appendChild(cardBody);
+    card.append(previewLink, cardBody);
     column.appendChild(card);
 
     documentList.appendChild(column);
+}
+
+// Render the first page of a PDF onto a canvas
+async function renderPdfPreview(pdfUrl, canvas) {
+    try {
+        const loadingTask = pdfjsLib.getDocument(pdfUrl);
+        const pdf = await loadingTask.promise;
+
+        // Retrieve the first page
+        const page = await pdf.getPage(1);
+
+        // Get the original PDF page dimensions
+        const viewport = page.getViewport({ scale: 1 });
+
+        // Calculate a scale that fits within 360px by 180px
+        const scale = Math.min(
+            360 / viewport.width,
+            180 / viewport.height
+        );
+
+        const scaledViewport = page.getViewport({ scale });
+
+        // Set canvas dimensions while preserving the aspect ratio
+        const context = canvas.getContext('2d');
+
+        canvas.width = Math.floor(scaledViewport.width);
+        canvas.height = Math.floor(scaledViewport.height);
+
+        // Render the PDF page
+        await page.render({
+            canvasContext: context,
+            viewport: scaledViewport
+        }).promise;
+
+    } catch (error) {
+        console.error('Unable to render PDF preview:', error);
+
+        // Display an error placeholder
+        canvas.replaceWith(createPdfPlaceholder());
+    }
+}
+
+// Create PDF placeholder if rendering fails
+function createPdfPlaceholder() {
+    const placeholder = document.createElement('div');
+
+    placeholder.className =
+        'document-preview d-flex align-items-center justify-content-center';
+
+    const label = document.createElement('span');
+    label.className = 'fs-4 fw-semibold text-secondary';
+    label.textContent = 'PDF';
+
+    placeholder.appendChild(label);
+
+    return placeholder;
 }
 
 // Open file selection window
