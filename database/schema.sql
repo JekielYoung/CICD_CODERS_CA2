@@ -201,8 +201,9 @@ CREATE TABLE IF NOT EXISTS public.packing_item (
 CREATE INDEX IF NOT EXISTS idx_packing_item_trip
 ON public.packing_item (trip_id);
 
-CREATE INDEX IF NOT EXISTS idx_packing_item_created_by
-ON public.packing_item (created_by);
+-- The index on created_by is created in section 10, after ALTER TABLE adds the
+-- column to databases made before it existed. Creating it here would fail on
+-- those databases and roll back the whole db:init.
 
 
 -- Documents
@@ -395,7 +396,7 @@ BEGIN
 END $$;
 
 -- =====================================================
--- 9. PACKING CHECKLIST ADDITIONS  (Member 3)
+-- 10. PACKING CHECKLIST ADDITIONS  (Member 3)
 -- =====================================================
 
 -- Who added the item. The trip owner may delete any item on the trip; everyone
