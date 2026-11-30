@@ -299,7 +299,9 @@ router.put('/:tripId/:documentId', requireTripAccess(), async (req, res) => {
 
 // DELETE: Delete a document and its associated file
 router.delete('/:tripId/:documentId', requireTripAccess(), async (req, res) => {
-    const tripId = Number(req.params.tripId);
+    const tripId = Number(req.params.tripId
+        
+    );
     const documentId = Number(req.params.documentId);
 
     if (!validateIds(tripId, documentId)) {

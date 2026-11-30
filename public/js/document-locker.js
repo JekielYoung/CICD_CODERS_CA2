@@ -3,7 +3,7 @@
 
 // Get trip_id from the URL
 const params = new URLSearchParams(window.location.search);
-const tripId = Number(params.get('tripId'));
+const tripId = Number(params.get('trip'));
 
 // DOM elements
 const tripName = document.getElementById('trip-name');
@@ -21,11 +21,11 @@ const documentList = document.getElementById('document-list');
 const documentTypeSelect = document.getElementById('document-type-select');
 
 const itineraryLink = document.getElementById('itinerary-page-link');
-itineraryLink.href = `itinerary.html?tripId=${tripId}`;
+itineraryLink.href = `itinerary.html?trip=${tripId}`;
 const packingLink = document.getElementById('packing-page-link');
-packingLink.href = `packing.html?tripId=${tripId}`;
+packingLink.href = `packing.html?trip=${tripId}`;
 const documentLink = document.getElementById('document-locker-page-link');
-documentLink.href = `document-locker.html?tripId=${tripId}`;
+documentLink.href = `document-locker.html?trip=${tripId}`;
 
 // Upload elements
 const fileInput = document.getElementById('file-input');
