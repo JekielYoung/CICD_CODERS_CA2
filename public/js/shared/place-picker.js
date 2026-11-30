@@ -10,6 +10,7 @@
 //   const picker = attachPlacePicker(input, { onChange: (place) => {} });
 //   picker.getPlace()   -> the picked place, or null
 //   picker.selectById(id, label)  -> re-picks a place handed over in the URL
+//   picker.preset({ id, label })  -> shows a trip's saved place (Edit trip)
 //
 // Accessibility: ARIA 1.2 combobox pattern (input + listbox), arrow keys,
 // Enter to pick, Escape to close. Typing after a pick clears the pick.
@@ -209,6 +210,14 @@ export function attachPlacePicker(input, { onChange = () => {} } = {}) {
         setPlace(match);
       }
       return match || null;
+    },
+
+    // Shows a place that is already saved on a trip (Edit trip), without searching again.
+    // The server keeps the saved place only if the id and label come back unchanged.
+    preset(saved) {
+      if (!saved || !saved.label) return;
+      input.value = saved.label;
+      setPlace(saved);
     },
 
     setDisabled(disabled) {

@@ -82,5 +82,47 @@ async function addMember(tripId,userId) {
   return rows[0] || null;
 }
 
+// Activities dated outside [start, end]. Used before changing a trip's dates,
+// so shortening a trip cannot leave activities on days that no longer exist.
+async function countActivitiesOutside(tripId, start, end) {
+  const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM public.activity
+    WHERE trip_id=$1 AND (activity_date < $2::date OR activity_date > $3::date)`,
+    [tripId, start, end]);
+  return rows[0].n;
+}
+
+// Edit trip (Jason). values.place / values.cover are only given when the destination
+// changed; otherwise the stored place and photo are kept as they are.
+async function update(tripId, values) {
+  const sets = ['title=$2', 'start_date=$3', 'end_date=$4', 'traveler_count=$5'];
+  const params = [tripId, values.title, values.start_date, values.end_date, values.travelers];
+  if (values.place) {
+    const place = values.place;
+    const cover = values.cover || {};
+    params.push(values.destination, place.id, place.country_code ?? null,
+      place.lat ?? null, place.lon ?? null,
+      cover.url ?? null, cover.alt ?? null, cover.photographer ?? null,
+      cover.photographer_url ?? null, cover.page_url ?? null);
+    ['destination', 'destination_place_id', 'destination_country_code',
+      'destination_lat', 'destination_lon', 'cover_url', 'cover_alt',
+      'cover_photographer', 'cover_photographer_url', 'cover_page_url']
+      .forEach((col, i) => sets.push(`${col}=$${6 + i}`));
+  }
+  const { rows } = await pool.query(`UPDATE public.trip t SET ${sets.join(', ')}
+    WHERE t.trip_id=$1 RETURNING ${tripColumns}`, params);
+  return rows[0] || null;
+}
+
+// Delete trip (Jason). Activities, packing items, documents and members go with it
+// (ON DELETE CASCADE). Returns the uploaded files' URLs so the caller can remove them
+// from disk, or null when the trip did not exist.
+async function remove(tripId) {
+  const { rows } = await pool.query(`WITH docs AS (
+      SELECT file_url FROM public.document WHERE trip_id=$1)
+    DELETE FROM public.trip WHERE trip_id=$1
+    RETURNING (SELECT COALESCE(array_agg(file_url), '{}') FROM docs) AS file_urls`, [tripId]);
+  return rows[0] ? rows[0].file_urls : null;
+}
+
 module.exports = {findForUser,create,findById,getMembers,getAccess,dateIsWithinTrip,
-  extendDay,findUserByEmail,addMember};
+  extendDay,findUserByEmail,addMember,countActivitiesOutside,update,remove};

@@ -1,10 +1,10 @@
 // public/js/trip-form.js
-// New trip form.
+// New trip and Edit trip form.
 //   1. POST /api/trips  { title, destination, destination_place_id, start_date, end_date, travelers }
 //      -> 201 { trip_id }
 //      (the database trigger adds the signed-in user as the Owner in trip_member)
 //   2. POST /api/trips/:tripId/members  { email }  once per traveller added
-//   3. Go to itinerary.html?tripId=<id>
+//   3. Go to itinerary.html?trip=<id>
 //
 // Step 2 runs after the trip exists, so an email with no Orbit account cannot stop the
 // trip being created. If any traveller fails, the page lists them and offers a link
@@ -13,8 +13,12 @@
 // The destination must be picked from the suggestions (js/shared/place-picker.js).
 // The server looks the place up again, so typed text alone is never accepted.
 //
-// Edit mode (?tripId=<id>) needs a PATCH /api/trips/:tripId route, which the server
-// does not have yet, so the page says so instead of pretending to save.
+// Edit mode: trip-form.html?trip=<id>, opened from a trip card's menu on Home.
+//   GET   /api/trips/:tripId  -> { trip, members }  fills the form
+//   PATCH /api/trips/:tripId  { title, destination, destination_place_id, start_date, end_date, travelers }
+//   then POST /members for any traveller added here, then back to Home.
+// Only the owner can edit (the server checks too). Existing members show as chips that
+// can't be removed here. A 409 means some activities fall outside the new dates.
 import { api } from './shared/api.js';
 import { attachPlacePicker } from './shared/place-picker.js';
 
@@ -39,6 +43,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 let me = null;
 const emails = []; // travellers added on this page, lowercase
+
+// Edit mode: the trip being edited and its current members (null on New trip)
+const editId = params.get('trip') || params.get('tripId');
+let editing = null;   // { trip, members }
 
 // Picking a place clears the "choose a destination" error
 const picker = attachPlacePicker(destInput, {
@@ -111,9 +119,28 @@ endInput.addEventListener('change', updateDayCount);
 
 // ---------- travellers ----------
 
+// A chip for someone already on the trip (Edit trip). No remove button.
+function memberChip(member) {
+  const li = document.createElement('li');
+  li.className = 'chip';
+  const avatar = document.createElement('span');
+  avatar.className = 'avatar';
+  avatar.textContent = initials(member.name);
+  const label = document.createElement('span');
+  label.textContent = member.name;
+  li.append(avatar, label);
+  return li;
+}
+
 function renderTravellers() {
   // Keep the first chip (the signed-in user), rebuild the rest
   [...travellerList.children].slice(1).forEach((li) => li.remove());
+
+  if (editing) {
+    editing.members
+      .filter((m) => !me || m.user_id !== me.id)
+      .forEach((m) => travellerList.append(memberChip(m)));
+  }
 
   emails.forEach((email) => {
     const li = document.createElement('li');
@@ -153,10 +180,11 @@ function addTraveller() {
   if (me && email === me.email.toLowerCase()) {
     return fieldError(emailInput, 'error-traveller', 'You are already on this trip.');
   }
-  if (emails.includes(email)) {
+  const alreadyMember = editing && editing.members.some((m) => m.email && m.email.toLowerCase() === email);
+  if (emails.includes(email) || alreadyMember) {
     return fieldError(emailInput, 'error-traveller', 'This person is already added.');
   }
-  if (emails.length + 1 >= MAX_TRAVELLERS) {
+  if (emails.length + memberCount() >= MAX_TRAVELLERS) {
     return fieldError(emailInput, 'error-traveller', `A trip can have at most ${MAX_TRAVELLERS} travellers.`);
   }
 
@@ -164,6 +192,11 @@ function addTraveller() {
   emailInput.value = '';
   renderTravellers();
   emailInput.focus();
+}
+
+// People already on the trip: just you on New trip, everyone in trip_member on Edit trip
+function memberCount() {
+  return editing ? Math.max(editing.members.length, 1) : 1;
 }
 
 addBtn.addEventListener('click', addTraveller);
@@ -248,6 +281,11 @@ form.addEventListener('submit', async (e) => {
     return;
   }
 
+  if (editing) {
+    saveEdit(values);
+    return;
+  }
+
   setBusy(true, 'Creating trip...');
 
   // 1. Create the trip
@@ -307,6 +345,105 @@ form.addEventListener('submit', async (e) => {
   showAlert(intro, list, outro);
 });
 
+// ---------- edit trip ----------
+
+async function saveEdit(values) {
+  const tripId = editing.trip.trip_id;
+  setBusy(true, 'Saving...');
+
+  // 1. Save the trip itself
+  try {
+    const travelers = Math.min(
+      MAX_TRAVELLERS,
+      Math.max(Number(editing.trip.traveler_count) || 1, memberCount() + emails.length),
+    );
+    const saved = await api(`/trips/${tripId}`, { method: 'PATCH', body: { ...values, travelers } });
+    if (!saved) return; // session ended, api.js is redirecting to login
+  } catch (err) {
+    setBusy(false, 'Save changes');
+    if (err.status === 400) showServerError(err.message);
+    else if (err.status === 409) fieldError(endInput, 'error-dates', err.message);
+    else showAlert(err.message || 'Could not save the trip. Please try again.');
+    return;
+  }
+
+  // 2. Invite anyone added on this page
+  const failed = [];
+  for (const email of emails) {
+    try {
+      await api(`/trips/${tripId}/members`, { method: 'POST', body: { email } });
+    } catch (err) {
+      if (err.status !== 409) failed.push({ email, reason: err.message });
+    }
+  }
+
+  if (!failed.length) {
+    window.location.href = 'home.html';
+    return;
+  }
+
+  submitBtn.textContent = 'Changes saved';
+  const list = document.createElement('ul');
+  list.className = 'mb-2 ps-3';
+  failed.forEach(({ email, reason }) => {
+    const li = document.createElement('li');
+    li.textContent = `${email}: ${reason}`;
+    list.append(li);
+  });
+  const intro = document.createElement('p');
+  intro.className = 'mb-1';
+  intro.textContent = 'Your changes were saved, but these travellers could not be added:';
+  const link = document.createElement('a');
+  link.href = 'home.html';
+  link.className = 'alert-link';
+  link.textContent = 'Back to My trips';
+  showAlert(intro, list, link);
+}
+
+// Loads the trip into the form. Returns false when it can't be edited.
+async function loadForEdit() {
+  $('form-title').textContent = 'Edit trip';
+  $('form-sub').textContent = 'Change the name, destination or dates.';
+  $('breadcrumb-current').textContent = 'Edit trip';
+  document.title = 'Edit trip · Orbit';
+  submitBtn.textContent = 'Save changes';
+  document.querySelector('aside')?.setAttribute('hidden', '');
+
+  const id = Number(editId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    showAlert('This trip link is not valid.');
+    setBusy(true, 'Save changes');
+    return false;
+  }
+
+  let data;
+  try {
+    data = await api(`/trips/${id}`);
+    if (!data) return false; // api.js is redirecting to login
+  } catch (err) {
+    showAlert(err.status === 404 ? 'This trip does not exist or you do not have access to it.' : err.message);
+    setBusy(true, 'Save changes');
+    return false;
+  }
+
+  if (me && Number(data.trip.user_id) !== Number(me.id)) {
+    showAlert('Only the trip owner can edit this trip.');
+    setBusy(true, 'Save changes');
+    return false;
+  }
+
+  editing = { trip: data.trip, members: data.members || [] };
+  const { trip } = editing;
+  nameInput.value = trip.title;
+  picker.preset({ id: trip.destination_place_id, label: trip.destination });
+  startInput.value = trip.start_date;
+  endInput.value = trip.end_date;
+  updateDayCount();
+  renderTravellers();
+  nameInput.focus();
+  return true;
+}
+
 // ---------- start ----------
 
 // Values handed over by the quick-create form on home.html:
@@ -328,17 +465,7 @@ function prefillFromQuery() {
 }
 
 async function init() {
-  const editId = params.get('tripId') || params.get('trip');
-  if (editId) {
-    $('form-title').textContent = 'Edit trip';
-    $('breadcrumb-current').textContent = 'Edit trip';
-    document.title = 'Edit trip · Orbit';
-    showAlert('Editing a trip is not available yet.');
-    setBusy(true, 'Save changes');
-    return;
-  }
-
-  prefillFromQuery();
+  if (!editId) prefillFromQuery();
 
   try {
     const res = await api('/auth/me');
@@ -348,7 +475,11 @@ async function init() {
     $('me-name').textContent = `${me.name.trim().split(/\s+/)[0]} (you)`;
   } catch (err) {
     showAlert(err.message || 'Could not load your account. Please refresh the page.');
+    if (editId) setBusy(true, 'Save changes');
+    return;
   }
+
+  if (editId) await loadForEdit();
 }
 
 init();

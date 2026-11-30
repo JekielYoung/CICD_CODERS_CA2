@@ -1,6 +1,8 @@
 // To get data from the database, valdidate the data and handle the api responses
 // Jekiel Young
 
+const fs = require("fs");
+const path = require("path");
 const Trip = require("../models/tripModel");
 const { verifyPlace, PlacesUnavailableError } = require("../services/places");
 const { findCoverPhoto } = require("../services/coverPhoto");
@@ -301,7 +303,136 @@ async function addMember(req, res) {
 }
 
 // ======================================
+// PATCH: EDIT TRIP (Owner only) (Jason)
+// ======================================
+
+// Body: { title, destination, destination_place_id, start_date, end_date, travelers? }
+// Same rules as create. The destination is only looked up again when it changed,
+// so trips made before place checking existed can still be renamed or re-dated.
+async function update(req, res) {
+  try {
+    const tripId = req.tripId;
+    const {
+      title,
+      destination,
+      start_date,
+      end_date,
+      travelers,
+      destination_place_id
+    } = req.body || {};
+
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 255) {
+      return bad(res, "Trip name is required (maximum 255 characters).");
+    }
+    if (typeof destination !== "string" || !destination.trim() || destination.trim().length > 255) {
+      return bad(res, "Destination is required (maximum 255 characters).");
+    }
+    if (!validDate(start_date)) {
+      return bad(res, "Enter a valid trip start date.");
+    }
+    if (!validDate(end_date)) {
+      return bad(res, "Enter a valid trip end date.");
+    }
+    if (end_date < start_date) {
+      return bad(res, "End date cannot be earlier than start date.");
+    }
+
+    const current = await Trip.findById(tripId);
+    if (!current) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+
+    // Travelers is optional on edit; leaving it out keeps the current count
+    const count = travelers === undefined ? current.traveler_count : Number(travelers);
+    if (!Number.isSafeInteger(count) || count < 1 || count > 100) {
+      return bad(res, "Travelers must be a whole number between 1 and 100.");
+    }
+
+    // Shortening the trip must not strand activities on days that no longer exist
+    const outside = await Trip.countActivitiesOutside(tripId, start_date, end_date);
+    if (outside > 0) {
+      return res.status(409).json({
+        error: `${outside} ${outside === 1 ? "activity is" : "activities are"} planned outside these dates. ` +
+          "Move or delete them in the itinerary first."
+      });
+    }
+
+    const values = {
+      title: title.trim(),
+      start_date,
+      end_date,
+      travelers: count
+    };
+
+    // Same place as before: keep the stored place and photo.
+    // New place: verify it (Photon) and find a new photo, like create does.
+    const samePlace =
+      (destination_place_id ?? null) === (current.destination_place_id ?? null) &&
+      destination.trim() === current.destination;
+    if (!samePlace) {
+      const place = await verifyPlace(destination_place_id, destination);
+      if (!place) {
+        return bad(res, "Choose a destination from the suggestions so we know it is a real place.");
+      }
+      values.place = place;
+      values.destination = place.label;
+      values.cover = await findCoverPhoto(place);
+    }
+
+    const trip = await Trip.update(tripId, values);
+    if (!trip) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+    return res.status(200).json({ trip });
+
+  } catch (error) {
+    if (error instanceof PlacesUnavailableError) {
+      console.warn(error.message);
+      return res.status(503).json({
+        error: "We can't check destinations right now. Please try again shortly."
+      });
+    }
+    console.error("Error updating trip:", error);
+    return res.status(500).json({
+      error: "Unable to update trip. Please try again."
+    });
+  }
+}
+
+// ======================================
+// DELETE: DELETE TRIP (Owner only) (Jason)
+// ======================================
+
+const UPLOAD_DIR = path.join(__dirname, "../uploads/documents");
+const UPLOAD_PREFIX = "/uploads/documents/";
+
+async function remove(req, res) {
+  try {
+    const fileUrls = await Trip.remove(req.tripId);
+    if (!fileUrls) {
+      return res.status(404).json({ error: "Trip not found." });
+    }
+
+    // The database rows are gone; also remove the uploaded files they pointed to.
+    // basename() keeps every path inside the uploads folder.
+    fileUrls
+      .filter((url) => typeof url === "string" && url.startsWith(UPLOAD_PREFIX))
+      .forEach((url) => {
+        fs.unlink(path.join(UPLOAD_DIR, path.basename(url)), () => {});
+      });
+
+    return res.status(204).end();
+
+  } catch (error) {
+    console.error("Error deleting trip:", error);
+    return res.status(500).json({
+      error: "Unable to delete trip. Please try again."
+    });
+  }
+}
+
+// ======================================
 // EXPORT CONTROLLER FUNCTIONS
 // ======================================
 
-module.exports = {list,create,detail,extendDay,addMember};
+module.exports = {list,create,detail,update,remove,extendDay,addMember};
