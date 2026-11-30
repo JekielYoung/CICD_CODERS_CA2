@@ -1155,7 +1155,7 @@
 
     const queryId = new URLSearchParams(
       window.location.search
-    ).get("trip");
+    ).get("tripId");
 
     // Check if trip ID is a positive, safe integer
     const tripIdNumber = Number(queryId);
