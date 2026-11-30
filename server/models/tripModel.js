@@ -5,7 +5,10 @@ const pool = require('../db');
 const tripColumns = `t.trip_id, t.user_id, t.title, t.destination,
   to_char(t.start_date, 'YYYY-MM-DD') AS start_date,
   to_char(t.end_date, 'YYYY-MM-DD') AS end_date,
-  t.description, t.is_public, t.traveler_count`;
+  t.description, t.is_public, t.traveler_count,
+  t.destination_place_id, t.destination_country_code,
+  t.destination_lat::float8 AS destination_lat, t.destination_lon::float8 AS destination_lon,
+  t.cover_url, t.cover_alt, t.cover_photographer, t.cover_photographer_url, t.cover_page_url`;
 
 async function findForUser(userId) {
   const { rows } = await pool.query(`SELECT ${tripColumns} FROM public.trip t
@@ -15,12 +18,21 @@ async function findForUser(userId) {
   return rows;
 }
 
+// values.place: verified place from services/places.js (or null)
+// values.cover: photo from services/coverPhoto.js (or null)
 async function create(userId, values) {
+  const place = values.place || {};
+  const cover = values.cover || {};
   const { rows } = await pool.query(`INSERT INTO public.trip
-    (user_id,title,destination,start_date,end_date,description,traveler_count)
-    VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING trip_id`,
+    (user_id,title,destination,start_date,end_date,description,traveler_count,
+     destination_place_id,destination_country_code,destination_lat,destination_lon,
+     cover_url,cover_alt,cover_photographer,cover_photographer_url,cover_page_url)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING trip_id`,
     [userId,values.title,values.destination,values.start_date,
-      values.end_date,values.description,values.travelers]);
+      values.end_date,values.description,values.travelers,
+      place.id ?? null,place.country_code ?? null,place.lat ?? null,place.lon ?? null,
+      cover.url ?? null,cover.alt ?? null,cover.photographer ?? null,
+      cover.photographer_url ?? null,cover.page_url ?? null]);
   return rows[0];
 }
 

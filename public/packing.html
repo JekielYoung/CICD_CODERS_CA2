@@ -20,6 +20,9 @@ Class: DIT/2B/02 */ -->
     <!-- Shared trip-page styles, then the packing additions -->
     <link rel="stylesheet" href="./css/itinerary.css" />
     <link rel="stylesheet" href="./css/packing.css" />
+
+    <!-- Redirect to login before the page shows if there is no token -->
+    <script type="module" src="js/shared/auth-check.js"></script>
 </head>
 <body>
 <div class="orbit-app">
@@ -33,7 +36,8 @@ Class: DIT/2B/02 */ -->
 
         <div class="brand-area">
 
-            <div class="brand">
+            <!-- Logo: back to the home page (list of trips) -->
+            <a class="brand" href="/home.html" title="Back to my trips">
                 <svg class="orbit-mark" viewBox="0 0 34 23" aria-hidden="true">
                     <ellipse cx="17" cy="11.5" rx="14" ry="7" fill="none"
                              stroke="#222" stroke-width="3"
@@ -42,7 +46,7 @@ Class: DIT/2B/02 */ -->
                              transform="rotate(28 17 11.5)" />
                 </svg>
                 Orbit
-            </div>
+            </a>
 
             <!-- Trip details loaded from the database -->
             <div class="trip-heading">
@@ -75,10 +79,11 @@ Class: DIT/2B/02 */ -->
 
     <!-- ====================================== -->
     <!-- 4. MAIN WORKSPACE                     -->
-    <!-- Left: packing list. Right: suggestions -->
+    <!-- Packing list, plus the Smart packing slide-out menu -->
     <!-- ====================================== -->
 
-    <div class="workspace workspace--packing">
+    <!-- "is-sugg-open" is added by packing.js when the Smart packing column is shown -->
+    <div class="workspace workspace--packing" id="packWorkspace">
 
         <!-- ================================== -->
         <!-- 5. PACKING LIST                    -->
@@ -102,22 +107,19 @@ Class: DIT/2B/02 */ -->
                     <button type="button" data-filter="todo">To pack</button>
                     <button type="button" data-filter="packed">Packed</button>
                 </div>
+
+                <!-- Opens the Smart packing menu on the right -->
+                <button type="button" class="pk-menu-btn" id="suggToggle"
+                        aria-controls="suggPanel" aria-expanded="false">
+                    <span class="pk-menu-icon" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </span>
+                    Smart packing
+                </button>
             </div>
 
             <!-- Errors -->
             <div class="pk-alert hidden" id="packAlert" role="alert"></div>
-
-            <!-- Filled by packing.js once the smart list has been used -->
-            <div class="pk-banner hidden" id="packBanner">
-                <span class="sparkle" aria-hidden="true">✦</span>
-                <div class="pk-banner-text">
-                    <strong id="packBannerTitle">Smart list</strong>
-                    <p id="packBannerBody"></p>
-                </div>
-                <button type="button" class="btn btn-outline-purple" id="packBannerRegen">
-                    Regenerate
-                </button>
-            </div>
 
             <!-- Category panels are rendered here -->
             <div class="pk-grid" id="packGrid" aria-live="polite"></div>
@@ -130,13 +132,14 @@ Class: DIT/2B/02 */ -->
         <!-- 6. SMART PACKING SUGGESTIONS       -->
         <!-- ================================== -->
 
-        <aside class="suggestion-panel" aria-label="Smart packing suggestions">
+        <!-- Right-hand column, shown or hidden with the ☰ Smart packing button -->
+        <aside class="suggestion-panel" id="suggPanel" aria-labelledby="suggTitle" hidden>
 
-            <h2>
+            <h2 id="suggTitle">
                 <span class="sparkle" aria-hidden="true">✦</span>
                 Smart packing
-                <span class="pk-preview-badge" id="suggPreviewBadge" hidden>PREVIEW</span>
-            </h2>
+                <button type="button" class="pk-drawer-close" id="suggClose"
+                        aria-label="Close Smart packing">×</button>            </h2>
 
             <!-- Weather the suggestions are based on -->
             <div class="suggestion-context" id="suggContext">
@@ -149,7 +152,7 @@ Class: DIT/2B/02 */ -->
             <!-- One .suggestion-card per suggested item -->
             <div id="suggList"></div>
 
-            <button type="button" class="regen" id="suggRegen">Regenerate suggestions</button>
+            <button type="button" class="regen" id="suggRegen">Generate suggestions</button>
 
             <p class="disclaimer" id="suggDisclaimer">
                 Suggestions are a starting point. Check them against your own plans
