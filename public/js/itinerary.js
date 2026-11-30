@@ -677,6 +677,11 @@
     }
 
     render();
+
+    // Tell itinerary-insights.js the activities changed (You Jun)
+    document.dispatchEvent(
+      new CustomEvent("itinerary:refreshed", { detail: { tripId } }),
+    );
   }
 
   // ==========================================

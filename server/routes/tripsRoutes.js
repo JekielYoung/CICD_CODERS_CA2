@@ -3,6 +3,7 @@ const express = require('express');
 
 const trip = require('../controllers/tripController');
 const activity = require('../controllers/activityController');
+const insights = require('../controllers/insightsController');
 const weather = require('../controllers/weatherController');
 
 const requireAuth = require('../middleware/requireAuth');
@@ -42,6 +43,12 @@ router.get('/:tripId/activities', requireTripAccess(), activity.list);
 
 // Add a new activity to a trip
 router.post('/:tripId/activities', requireTripAccess(), activity.create);
+
+// Timing warnings and a suggested activity order
+router.get('/:tripId/activities/insights', requireTripAccess(), insights.getInsights);
+
+// Saves the day when a user drags a activity (Sprint 3)
+// router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
 
 // Saves the day when a user drags a activity (Sprint 3)
 // router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
