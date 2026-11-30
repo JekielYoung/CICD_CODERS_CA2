@@ -28,6 +28,17 @@ exports.generateLimiter = rateLimit({
   handler: tooMany('Too many suggestion requests. Please try again in a few minutes.'),
 });
 
+// 10 AI itinerary summaries per user per 15 minutes (Jason). Each one costs an API call.
+// Runs after requireAuth. Limit can be changed in .env: SUMMARY_RATE_MAX.
+exports.summaryLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.SUMMARY_RATE_MAX) || 10,
+  keyGenerator: (req) => `user:${req.user.id}`,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: tooMany('Too many summary requests. Please try again in a few minutes.'),
+});
+
 // 5 reset emails per hour
 exports.forgotLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
