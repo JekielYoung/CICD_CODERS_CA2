@@ -22,8 +22,8 @@ const documentTypeSelect = document.getElementById('document-type-select');
 
 const itineraryLink = document.getElementById('itinerary-page-link');
 itineraryLink.href = `itinerary.html?tripId=${tripId}`;
-// const packinngLink = document.getElementById('packing-page-link');
-// itineraryLink.href = `packing.html?tripId=${tripId}`; //replace the html with the actual packing feature page link
+const packingLink = document.getElementById('packing-page-link');
+packingLink.href = `packing.html?tripId=${tripId}`;
 const documentLink = document.getElementById('document-locker-page-link');
 documentLink.href = `document-locker.html?tripId=${tripId}`;
 
