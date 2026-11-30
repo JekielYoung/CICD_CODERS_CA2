@@ -1244,7 +1244,6 @@ button:disabled {
   display: none;
 }
 
-<<<<<<< HEAD
 .orbit-app .insights-head {
   display: flex;
   flex-wrap: wrap;
@@ -1361,7 +1360,6 @@ button:disabled {
     animation: none;
     outline: 3px solid var(--purple);
   }
-=======
 .brand-link {
     display: inline-flex;
     align-items: center;
@@ -1511,5 +1509,4 @@ button:disabled {
 .calendar-delete:hover {
   color: #a32727;
   border-color: #a32727;
->>>>>>> 98ad1743159c1d9c72691d1ff972dea2163c4d16
 }
