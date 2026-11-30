@@ -3,8 +3,8 @@
 // Class: DIT/2B/02
 
 // Tests the trip and activity APIs using Jest, Supertest and a separate PostgreSQL database.
-// Covers all ten trip routes, including verified destinations, optional cover photos, weather,
-// invitations, activity CRUD and access permissions. External HTTP responses are simulated.
+// Covers all thirteen trip routes: trip CRUD, destination verification, cover photos, weather,
+// invitations, activity CRUD, itinerary insights and access permissions. External HTTP responses are simulated.
 // Load the test configuration before importing the app so requests use the test database.
 
 require('dotenv').config();
@@ -17,7 +17,6 @@ if (process.env.TEST_DATABASE_URL === process.env.DATABASE_URL) {
 }
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET_KEY = process.env.JWT_SECRET_KEY || 'test-only-secret';
-
 // Keep password hashing fast and avoid login throttling during repeated test requests.
 process.env.BCRYPT_ROUNDS = '4';
 process.env.LOGIN_RATE_MAX = '1000';
@@ -29,9 +28,9 @@ const app = require('../../server/app');
 const db = require('../../server/db');
 const { randomUUID } = require('crypto');
 const weatherService = require('../../server/services/weatherService');
-
 // These fictional OSM IDs and sample responses exercise the real Photon and Wikimedia
 // service code without relying on the internet or the current state of either service.
+
 const places = {
   Tokyo: { id: 101, name: 'Tokyo', lat: 35.6762, lon: 139.6503 },
   Osaka: { id: 102, name: 'Osaka', lat: 34.6937, lon: 135.5023 },
@@ -90,6 +89,7 @@ const call = (method, path, user, body) => {
   if (body !== undefined) req = req.send(body);
   return req;
 };
+
 let owner, member, outsider, tripId, otherTripId;
 const tripUrl = () => `${ROOT}/${tripId}`;
 const activities = () => `${tripUrl()}/activities`;
@@ -119,8 +119,8 @@ async function makeActivity(user = owner, body = {}, url = activities()) {
   expect(res.status).toBe(201);
   return res.body.activity_id;
 }
-let safeDb = false;
 
+let safeDb = false;
 // Verify the database name before creating the owner, invited member and unrelated user.
 beforeAll(async () => {
   const { rows } = await db.query('SELECT current_database() AS name');
@@ -223,7 +223,6 @@ describe('POST /api/trips — destination and cover services', () => {
         cover_photographer: null, cover_photographer_url: null, cover_page_url: null });
     }
   );
-
   test('legacy trips without destination metadata remain accessible', async () => {
     // Simulate a trip created before the new nullable columns were introduced.
     await db.query(`UPDATE public.trip SET destination_place_id=NULL, destination_country_code=NULL,
@@ -238,7 +237,7 @@ describe('POST /api/trips — destination and cover services', () => {
 });
 
 // Test the weather route and its access/error handling. The weather service's own
-// calculations are covered in the existing weather.test.js suite.
+// calculations are outside the scope of this route integration suite.
 describe('GET /api/trips/:tripId/weather', () => {
   test('owner and member receive weather for the saved trip', async () => {
     const forecast = { source: 'forecast', days: [{ date: '2026-12-01', summary: 'Rain' }] };
@@ -377,13 +376,187 @@ describe('DELETE /api/trips/:tripId/activities/:activityId', () => {
   });
 });
 
+// Use the stored canonical destination when testing edits that do not change the place.
+const editBody = { ...tripBody, destination: 'Tokyo, Japan' };
+const readTrip = async () => {
+  const res = await call('get', tripUrl(), owner);
+  expect(res.status).toBe(200);
+  return res.body.trip;
+};
+
+// Verify owner-only edits, retained destination metadata, and activity date protection.
+describe('PATCH /api/trips/:tripId', () => {
+  test('owner can rename and extend a trip without refreshing its destination or cover', async () => {
+    const original = await readTrip();
+    const fetchMock = global.fetch;
+    fetchMock.mockClear();
+    const res = await call('patch', tripUrl(), owner, { ...editBody,
+      title: '  Updated holiday  ', start_date: '2026-11-30', end_date: '2026-12-06', travelers: 4 });
+    expect(res.status).toBe(200);
+    expect(res.body.trip).toEqual({ ...original, title: 'Updated holiday',
+      start_date: '2026-11-30', end_date: '2026-12-06', traveler_count: 4 });
+    expect(await readTrip()).toEqual(res.body.trip);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  test('omitted travelers keeps the existing traveler count', async () => {
+    const res = await call('patch', tripUrl(), owner, { ...editBody, travelers: undefined });
+    expect(res.status).toBe(200);
+    expect((await readTrip()).traveler_count).toBe(2);
+  });
+  test('member cannot edit the trip and stored details remain unchanged', async () => {
+    const original = await readTrip();
+    expect((await call('patch', tripUrl(), member, { ...editBody, title: 'Forbidden edit' })).status).toBe(403);
+    expect(await readTrip()).toEqual(original);
+  });
+  test.each([
+    ['blank title', { title: ' ' }], ['oversized title', { title: 'x'.repeat(256) }],
+    ['missing destination', { destination: undefined }], ['oversized destination', { destination: 'x'.repeat(256) }],
+    ['invalid start', { start_date: '2026-02-30' }], ['invalid end', { end_date: 'bad' }],
+    ['reversed dates', { end_date: '2026-11-30' }], ['zero travelers', { travelers: 0 }],
+    ['too many travelers', { travelers: 101 }], ['fractional travelers', { travelers: 1.5 }],
+    ['missing place ID for a changed destination', { destination: 'Osaka', destination_place_id: undefined }],
+    ['malformed place ID', { destination_place_id: 'bad' }], ['unknown place ID', { destination_place_id: 'R999' }]
+  ])('rejects %s without modifying the trip', async (_, changes) => {
+    const original = await readTrip();
+    expect((await call('patch', tripUrl(), owner, { ...editBody, ...changes })).status).toBe(400);
+    expect(await readTrip()).toEqual(original);
+  });
+  test('rejects a status-only or title-only edit because PATCH expects the trip form fields', async () => {
+    expect((await call('patch', tripUrl(), owner, { title: 'Only a title' })).status).toBe(400);
+  });
+  test('rejects shortening either boundary when activities would be stranded', async () => {
+    const first = await makeActivity(owner, { activity_date: tripBody.start_date });
+    const last = await makeActivity(owner, { activity_date: tripBody.end_date });
+    const original = await readTrip();
+    for (const change of [{ start_date: '2026-12-02' }, { end_date: '2026-12-04' }]) {
+      const res = await call('patch', tripUrl(), owner, { ...editBody, ...change });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/outside these dates/);
+      expect(await readTrip()).toEqual(original);
+    }
+    expect((await call('get', activities(), owner)).body.activities.map(a => a.activity_id)).toEqual([first, last]);
+  });
+  test('allows shortening to a single day when all activities still fit', async () => {
+    const id = await makeActivity();
+    const res = await call('patch', tripUrl(), owner, { ...editBody,
+      start_date: activityBody.activity_date, end_date: activityBody.activity_date });
+    expect(res.status).toBe(200);
+    expect((await readTrip()).start_date).toBe(activityBody.activity_date);
+    expect((await readTrip()).end_date).toBe(activityBody.activity_date);
+    expect((await call('get', activities(), owner)).body.activities[0].activity_id).toBe(id);
+    expect((await call('post', activities(), owner, { ...activityBody, activity_date: '2026-12-01' })).status).toBe(400);
+  });
+  test('changing to a verified destination replaces coordinates and clears the old cover if no new photo exists', async () => {
+    const res = await call('patch', tripUrl(), owner, { ...editBody, destination: 'Osaka', destination_place_id: 'R102' });
+    expect(res.status).toBe(200);
+    expect(await readTrip()).toMatchObject({ destination: 'Osaka, Japan', destination_place_id: 'R102',
+      destination_country_code: 'JP', destination_lat: 34.6937, destination_lon: 135.5023,
+      cover_url: null, cover_alt: null, cover_photographer: null, cover_photographer_url: null, cover_page_url: null });
+  });
+  test('returns 503 without overwriting the trip when Photon is unavailable', async () => {
+    const original = await readTrip();
+    const res = await call('patch', tripUrl(), owner, { ...editBody,
+      destination: 'Unavailable destination', destination_place_id: 'R105' });
+    expect(res.status).toBe(503);
+    expect(await readTrip()).toEqual(original);
+  });
+  test('legacy trips can be renamed without a place ID or external lookup', async () => {
+    await db.query(`UPDATE public.trip SET destination_place_id=NULL, destination_country_code=NULL,
+      destination_lat=NULL, destination_lon=NULL, cover_url=NULL, cover_alt=NULL,
+      cover_photographer=NULL, cover_photographer_url=NULL, cover_page_url=NULL WHERE trip_id=$1`, [tripId]);
+    global.fetch.mockClear();
+    const res = await call('patch', tripUrl(), owner, { ...editBody, destination_place_id: undefined, title: 'Legacy holiday' });
+    expect(res.status).toBe(200);
+    expect(await readTrip()).toMatchObject({ title: 'Legacy holiday', destination_place_id: null, cover_url: null });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+// Seed linked database records directly to isolate trip deletion from other teams' APIs.
+// The document URL is deliberately external: no real uploaded file is touched by this test.
+describe('DELETE /api/trips/:tripId', () => {
+  test('owner deletes trip and cascades its dependent records without touching other trips', async () => {
+    await makeActivity();
+    await makeActivity(outsider, {}, `${ROOT}/${otherTripId}/activities`);
+    const { rows: [packing] } = await db.query(`INSERT INTO public.packing_item
+      (trip_id,item_name,created_by) VALUES ($1,'Demo charger',$2) RETURNING item_id`, [tripId, owner.id]);
+    const { rows: [membership] } = await db.query(`SELECT trip_member_id FROM public.trip_member
+      WHERE trip_id=$1 AND user_id=$2`, [tripId, member.id]);
+    await db.query(`INSERT INTO public.item_assignment (trip_id,item_id,trip_member_id)
+      VALUES ($1,$2,$3)`, [tripId, packing.item_id, membership.trip_member_id]);
+    await db.query(`INSERT INTO public.document (trip_id,file_name,file_url)
+      VALUES ($1,'Test ticket','https://example.test/ticket.pdf')`, [tripId]);
+    const res = await call('delete', tripUrl(), owner);
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    // Confirm every dependent table has been cleared, not just the homepage trip list.
+    for (const table of ['trip','activity','trip_member','packing_item','item_assignment','document']) {
+      const { rows } = await db.query(`SELECT COUNT(*)::int AS count FROM public.${table} WHERE trip_id=$1`, [tripId]);
+      expect(rows[0].count).toBe(0);
+    }
+    expect((await call('get', ROOT, owner)).body.trips).toEqual([]);
+    expect((await call('get', ROOT, member)).body.trips).toEqual([]);
+    expect((await call('get', `${ROOT}/${otherTripId}/activities`, outsider)).body.activities).toHaveLength(1);
+    expect((await call('get', tripUrl(), member)).status).toBe(404);
+    expect((await call('delete', tripUrl(), owner)).status).toBe(404);
+  });
+  test('member cannot delete the trip or its activities', async () => {
+    const id = await makeActivity();
+    expect((await call('delete', tripUrl(), member)).status).toBe(403);
+    expect((await readTrip()).trip_id).toBe(tripId);
+    expect((await call('get', activities(), owner)).body.activities[0].activity_id).toBe(id);
+  });
+});
+
+// Exercise the real rule-based insights service through the route, without mocking its calculations.
+describe('GET /api/trips/:tripId/activities/insights', () => {
+  const insightsUrl = () => `${activities()}/insights`;
+  test('returns an empty report with the default 30-minute gap for owners and members', async () => {
+    for (const user of [owner, member]) {
+      const res = await call('get', insightsUrl(), user);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ min_gap_minutes: 30,
+        summary: { overlaps: 0, tight_gaps: 0, days_to_reorder: 0 }, issues: [], suggestions: [] });
+    }
+  });
+  test.each(['0','240'])('accepts boundary gap %s', async gap => {
+    const res = await call('get', `${insightsUrl()}?minGap=${gap}`, owner);
+    expect(res.status).toBe(200);
+    expect(res.body.min_gap_minutes).toBe(Number(gap));
+  });
+  test.each(['-1','241','1.5','invalid'])('rejects invalid gap %s', async gap => {
+    expect((await call('get', `${insightsUrl()}?minGap=${gap}`, owner)).status).toBe(400);
+  });
+  test('reports overlaps and tight gaps, suggests time order, preserves untimed positions and ignores other trips', async () => {
+    const late = await makeActivity(owner, { title: 'Lunch', start_time: '10:15', end_time: '11:00', location: 'B' });
+    const untimed = await makeActivity(owner, { title: 'Free time', start_time: null, end_time: null });
+    const early = await makeActivity(owner, { title: 'Museum', start_time: '09:00', end_time: '10:00', location: 'A' });
+    const clash = await makeActivity(owner, { title: 'Tour', start_time: '09:30', end_time: '09:45', location: 'A' });
+    await makeActivity(outsider, {}, `${ROOT}/${otherTripId}/activities`);
+    await makeActivity(outsider, {}, `${ROOT}/${otherTripId}/activities`);
+    const saved = (await call('get', activities(), owner)).body.activities;
+    const res = await call('get', insightsUrl(), member);
+    expect(res.status).toBe(200);
+    expect(res.body.summary).toEqual({ overlaps: 1, tight_gaps: 1, days_to_reorder: 1 });
+    expect(res.body.issues).toEqual([
+      expect.objectContaining({ type: 'overlap', gap_minutes: -30, first: expect.objectContaining({ activity_id: early }), second: expect.objectContaining({ activity_id: clash }) }),
+      expect.objectContaining({ type: 'tight', gap_minutes: 15, different_locations: true, first: expect.objectContaining({ activity_id: early }), second: expect.objectContaining({ activity_id: late }) })
+    ]);
+    expect(res.body.suggestions).toEqual([expect.objectContaining({ activity_date: activityBody.activity_date,
+      current_order: [late, untimed, early, clash], suggested_order: [early, untimed, clash, late], moved_count: 3 })]);
+    // Suggestions must be read-only; only a separate reorder request may save them.
+    expect((await call('get', activities(), owner)).body.activities).toEqual(saved);
+    const smallerGap = await call('get', `${insightsUrl()}?minGap=15`, owner);
+    expect(smallerGap.body.summary).toEqual({ overlaps: 1, tight_gaps: 0, days_to_reorder: 1 });
+  });
+});
+
 // Access checks are applied individually to every existing route.
 const scopedRoutes = [
-  ['get', '', undefined], ['post', '/extend-day', {}], ['post', '/members', { email: 'new@example.com' }],
-  ['get', '/weather', undefined], ['get', '/activities', undefined], ['post', '/activities', activityBody],
+  ['get', '', undefined], ['patch', '', editBody], ['delete', '', undefined], ['post', '/extend-day', {}], ['post', '/members', { email: 'new@example.com' }],
+  ['get', '/weather', undefined], ['get', '/activities/insights', undefined], ['get', '/activities', undefined], ['post', '/activities', activityBody],
   ['patch', '/activities/1', activityBody], ['delete', '/activities/1', undefined]
 ];
-
 // Check that every trip route rejects missing or invalid tokens and blocks outsiders where required.
 describe('authentication and trip access', () => {
   test.each([['get', '', undefined], ['post', '', tripBody]])('%s collection requires authentication', async (method, suffix, body) => {
@@ -397,7 +570,6 @@ describe('authentication and trip access', () => {
     expect((await call(method, `${ROOT}/0${suffix}`, owner, body)).status).toBe(400);
     expect((await call(method, `${ROOT}/${UNKNOWN}${suffix}`, owner, body)).status).toBe(404);
   });
-
   test.each(['patch', 'delete'])('%s rejects invalid, missing and cross-trip activity IDs', async method => {
     // Confirm that an activity ID from another trip cannot be used to edit or delete that activity.
     const foreign = await makeActivity(outsider, {}, `${ROOT}/${otherTripId}/activities`);

@@ -295,4 +295,28 @@ async function remove(req, res) {
 // EXPORT CONTROLLER FUNCTIONS
 // ======================================
 
-module.exports = {list,create,update,remove};
+// Validate reorder requests and return the outcome of moving an activity within or between trip days.
+async function reorder(req, res) {
+  try {
+    // Read the activity to move, its new day and the optional activity it should appear before.
+    const { activity_id, activity_date, before_activity_id = null } = req.body || {};
+    // Reject invalid PostgreSQL integer IDs, invalid dates and attempts to move an activity before itself.
+    const isDbId = value => Number.isInteger(value) && value > 0 && value <= 2147483647;
+    if (!isDbId(activity_id) || !validDate(activity_date) ||
+        (before_activity_id !== null && !isDbId(before_activity_id)) ||
+        activity_id === before_activity_id) {
+      return bad(res, "Invalid activity reorder data.");
+    }
+    // Convert the database result into an appropriate API response for the itinerary page.
+    const result = await Activity.reorder(req.tripId, activity_id, activity_date, before_activity_id);
+    if (result === 'invalid-date') return bad(res, "Activity date must be within the trip's start and end dates.");
+    if (result === 'invalid-target') return bad(res, "Target activity must belong to the selected day in this trip.");
+    if (result === 'not-found') return res.status(404).json({ error: "Activity not found in this trip." });
+    return res.status(200).json({ message: "Activity reordered successfully." });
+  } catch (error) {
+    console.error("Error reordering activity:", error);
+    return res.status(500).json({ error: "Unable to reorder activity. Please try again." });
+  }
+}
+
+module.exports = {list,create,update,remove,reorder};

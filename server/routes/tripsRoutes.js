@@ -63,12 +63,11 @@ router.post('/:tripId/activities/summary', requireTripAccess(), summaryLimiter, 
 
 // Saves the day when a user drags a activity (Sprint 3)
 // router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
+// Save the new day and position before the parameterized activity route.
+router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
 
 // Update an existing activity details
 router.patch('/:tripId/activities/:activityId', requireTripAccess(), activity.update);
-
-// Update an existing activity details
-// router.put('/:tripId/activities/:activityId', requireTripAccess(), activity.update);
 
 // Delte an Activity
 router.delete('/:tripId/activities/:activityId', requireTripAccess(), activity.remove);
