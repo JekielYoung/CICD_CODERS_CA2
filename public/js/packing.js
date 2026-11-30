@@ -172,26 +172,6 @@
     $("#tripSubtitle").textContent = parts.join(" · ");
   }
 
-  function renderAvatars() {
-    const box = $("#memberAvatars");
-    box.replaceChildren();
-
-    for (const member of state.members.slice(0, 4)) {
-      const initials = String(member.name || "?")
-        .split(/\s+/)
-        .map((part) => part[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase();
-
-      const span = document.createElement("span");
-      span.className = "avatar";
-      span.title = member.name || "";
-      span.textContent = initials;
-      box.append(span);
-    }
-  }
-
   // ==========================================
   // 6. RENDER PACKING LIST
   // ==========================================
@@ -791,9 +771,149 @@
   // Restore the user's last choice (closed by default)
   setSuggestionsOpen(localStorage.getItem(SUGG_OPEN_KEY) === "1");
 
-  $("#inviteBtn").addEventListener("click", () =>
-    toast("Invite is handled on the Itinerary tab."),
-  );
+  // ==========================================
+  // 9a. USER MENU (name pill + Log out)
+  // ==========================================
+
+  function renderUserMenu(user) {
+    const name = String(user.name || "").trim();
+    $("#userName").textContent = name.split(/\s+/)[0] || "Account";
+    $("#userInitials").textContent =
+      name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0] || "")
+        .join("")
+        .toUpperCase() || "?";
+    $("#userMenuBtn").title = name;
+  }
+
+  async function logout() {
+    $("#logoutBtn").disabled = true;
+    try {
+      // Revokes the token on the server (token_version bump)
+      await api("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Even if the server cannot be reached, still sign out in this browser
+    }
+    for (const key of TOKEN_KEYS) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
+    window.location.href = "/login.html";
+  }
+
+  $("#logoutBtn").addEventListener("click", logout);
+
+  // ==========================================
+  // 9b. INVITE FRIENDS (same dialog as the Itinerary page)
+  // ==========================================
+
+  function closeModal() {
+    $("#modalRoot").replaceChildren();
+    document.removeEventListener("keydown", closeOnEscape);
+    $("#inviteBtn").focus();
+  }
+
+  function closeOnEscape(e) {
+    if (e.key === "Escape") closeModal();
+  }
+
+  function openInvite() {
+    if (!state.trip) return;
+
+    // Static markup only; nothing the user typed goes into innerHTML
+    $("#modalRoot").innerHTML = `
+      <div class="orbit-dialog-backdrop" id="modalBackdrop">
+        <div class="orbit-dialog" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
+          <button class="close" id="closeModal" aria-label="Close" type="button">x</button>
+
+          <h2 id="inviteTitle">Invite Friends</h2>
+
+          <p>
+            Enter the email address of someone who already has an Orbit account.
+            They will get access to this trip immediately.
+          </p>
+
+          <form id="inviteForm" novalidate>
+            <label>
+              Email address
+              <input required type="email" name="email" maxlength="255"
+                     placeholder="friend@example.com" autocomplete="off">
+            </label>
+
+            <p class="pk-invite-error" id="inviteError" role="alert" hidden></p>
+
+            <div class="modal-actions">
+              <button type="button" class="btn" id="cancelModal">Cancel</button>
+              <button type="submit" class="btn btn-dark">Add member</button>
+            </div>
+          </form>
+
+          <small class="text-secondary pk-invite-note">
+            An email invitation will not be sent.
+            The new member can open this trip from their account.
+          </small>
+        </div>
+      </div>
+    `;
+
+    const form = $("#inviteForm");
+    const input = form.elements.email;
+    const errorBox = $("#inviteError");
+
+    const showError = (message) => {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      input.focus();
+    };
+
+    $("#closeModal").addEventListener("click", closeModal);
+    $("#cancelModal").addEventListener("click", closeModal);
+    $("#modalBackdrop").addEventListener("mousedown", (e) => {
+      if (e.target.id === "modalBackdrop") closeModal();
+    });
+    document.addEventListener("keydown", closeOnEscape);
+    input.focus();
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.hidden = true;
+
+      const email = input.value.trim();
+      if (!email || !input.checkValidity()) {
+        showError("Enter a valid email address.");
+        return;
+      }
+
+      const button = form.querySelector("[type=submit]");
+      button.disabled = true;
+
+      try {
+        // Same endpoint as the Itinerary page (owner only on the server)
+        const data = await api(endpoint("/members"), {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+
+        closeModal();
+
+        // Reload the trip so the header is up to date
+        const detail = await api(`/api/trips/${tripId}`);
+        state.trip = detail.trip;
+        state.members = detail.members || [];
+        renderHeader();
+
+        toast(`${data.name} added to the trip.`);
+      } catch (error) {
+        // Shown inside the dialog: the toast would sit behind the backdrop
+        showError(error.message);
+        button.disabled = false;
+      }
+    });
+  }
+
+  $("#inviteBtn").addEventListener("click", openInvite);
 
   // ==========================================
   // 10. START
@@ -812,6 +932,7 @@
 
       state.userId = me.user.id;
       $("#currentUserId").value = me.user.id;
+      renderUserMenu(me.user);
 
 
       // ======================================
@@ -856,7 +977,9 @@
       state.members = detail.members || [];
 
       renderHeader();
-      renderAvatars();
+
+      // Only the trip owner can invite (the server checks this too)
+      $("#inviteBtn").hidden = Number(state.trip.user_id) !== Number(state.userId);
 
       await load();
       await loadWeather();
