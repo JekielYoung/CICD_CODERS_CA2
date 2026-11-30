@@ -72,6 +72,7 @@ const validateIds = (trip_id, document_id = null) => {
 // GET: Retrieve all documents belonging to a trip
 router.get('/:tripId', requireTripAccess(), async (req, res) => {
     const tripId = Number(req.params.tripId);
+    console.log(tripId);
 
     if (!validateIds(tripId)) {
         return res.status(400).json({
@@ -299,7 +300,9 @@ router.put('/:tripId/:documentId', requireTripAccess(), async (req, res) => {
 
 // DELETE: Delete a document and its associated file
 router.delete('/:tripId/:documentId', requireTripAccess(), async (req, res) => {
-    const tripId = Number(req.params.tripId);
+    const tripId = Number(req.params.tripId
+        
+    );
     const documentId = Number(req.params.documentId);
 
     if (!validateIds(tripId, documentId)) {
