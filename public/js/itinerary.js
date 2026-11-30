@@ -685,9 +685,12 @@
 
     render();
 
-    // Tell itinerary-insights.js the activities changed (You Jun)
+    // Tell itinerary-insights.js (You Jun) and itinerary-summary.js (Jason)
+    // the activities changed
     document.dispatchEvent(
-      new CustomEvent("itinerary:refreshed", { detail: { tripId } }),
+      new CustomEvent("itinerary:refreshed", {
+        detail: { tripId, activities: state.activities },
+      }),
     );
   }
 

@@ -1,0 +1,25 @@
+/* public/css/itinerary-summary.css  (Jason)
+   "✦ Summarize trip" button in the itinerary toolbar, which opens trip-summary.html.
+   Purple outline, matching the other AI features. */
+
+.orbit-app .toolbar .ai-summary-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid #735cea;
+  background: #fff;
+  color: #4430a3;
+  font-weight: 600;
+}
+
+.orbit-app .toolbar .ai-summary-link:hover,
+.orbit-app .toolbar .ai-summary-link:focus-visible {
+  background: #f6f4ff;
+  color: #4430a3;
+}
+
+.orbit-app .toolbar .ai-summary-link[aria-disabled="true"] {
+  opacity: 0.6;
+  pointer-events: none;
+}

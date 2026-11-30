@@ -14,6 +14,7 @@
 
     <!-- Itinerary CSS -->
     <link rel="stylesheet" href="./css/itinerary.css" />
+    <link rel="stylesheet" href="./css/itinerary-summary.css" />
 
 </head>
 <body>
@@ -255,6 +256,18 @@
 
                     <span class="toolbar-spacer"></span>
 
+                    <!-- Activity Summarizer (Jason): opens trip-summary.html for this trip.
+                         itinerary-summary.js sets the link once the trip has loaded. -->
+                    <a
+                        class="btn ai-summary-link"
+                        id="summaryLink"
+                        href="#"
+                        aria-disabled="true"
+                    >
+                        <span aria-hidden="true">✦</span>
+                        Summarize trip
+                    </a>
+
                     <!-- Add activity -->
                     <button
                         type="button"
@@ -344,6 +357,8 @@
 <script src="./js/itinerary.js"></script>
 
 <script src="./js/itinerary-insights.js"></script>
+
+<script src="./js/itinerary-summary.js"></script>
 
 </body>
 </html>

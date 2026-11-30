@@ -5,6 +5,8 @@ const trip = require('../controllers/tripController');
 const activity = require('../controllers/activityController');
 const insights = require('../controllers/insightsController');
 const weather = require('../controllers/weatherController');
+const summary = require('../controllers/summaryController');
+const { summaryLimiter } = require('../middleware/rateLimiters');
 
 const requireAuth = require('../middleware/requireAuth');
 
@@ -53,6 +55,14 @@ router.post('/:tripId/activities', requireTripAccess(), activity.create);
 // Timing warnings and a suggested activity order
 router.get('/:tripId/activities/insights', requireTripAccess(), insights.getInsights);
 
+// AI summary of the whole itinerary: overview, each day, reminders (Jason)
+router.post('/:tripId/activities/summary', requireTripAccess(), summaryLimiter, summary.summarize);
+
+// Saves the day when a user drags a activity (Sprint 3)
+// router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
+
+// Saves the day when a user drags a activity (Sprint 3)
+// router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
 // Save the new day and position before the parameterized activity route.
 router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
 
