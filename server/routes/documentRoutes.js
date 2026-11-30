@@ -72,7 +72,6 @@ const validateIds = (trip_id, document_id = null) => {
 // GET: Retrieve all documents belonging to a trip
 router.get('/:tripId', requireTripAccess(), async (req, res) => {
     const tripId = Number(req.params.tripId);
-    console.log(tripId);
 
     if (!validateIds(tripId)) {
         return res.status(400).json({

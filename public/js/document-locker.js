@@ -4,7 +4,6 @@
 // Get trip_id from the URL
 const params = new URLSearchParams(window.location.search);
 const tripId = Number(params.get('trip'));
-console.log(tripId);
 
 // DOM elements
 const tripName = document.getElementById('trip-name');
