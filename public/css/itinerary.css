@@ -1244,122 +1244,6 @@ button:disabled {
   display: none;
 }
 
-.orbit-app .insights-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.orbit-app .insights-head .ai-placeholder-title {
-  margin-bottom: 0;
-}
-.orbit-app .insights-gap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.orbit-app .insights-gap .form-select {
-  width: auto;
-  font-size: 12px;
-  padding-top: 2px;
-  padding-bottom: 2px;
-}
-.orbit-app .insights-section + .insights-section {
-  margin-top: 14px;
-}
-.orbit-app .insights-section h3 {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 8px;
-}
-.orbit-app .insight-item,
-.orbit-app .insight-order {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  text-align: left;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--ink);
-  background: #fff;
-  border: 1px solid var(--line, #d6d6d1);
-  border-left: 4px solid var(--line, #d6d6d1);
-  border-radius: 8px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
-}
-.orbit-app .insight-item {
-  cursor: pointer;
-}
-.orbit-app .insight-item:hover,
-.orbit-app .insight-item:focus-visible {
-  background: var(--soft);
-}
-.orbit-app .insight-item.overlap {
-  border-left-color: #c0392b;
-}
-.orbit-app .insight-item.tight {
-  border-left-color: #d68910;
-}
-.orbit-app .insight-order {
-  border-left-color: var(--purple);
-}
-.orbit-app .insight-tag {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  margin-bottom: 2px;
-}
-.orbit-app .insight-order ol {
-  margin: 4px 0 0;
-  padding-left: 18px;
-}
-.orbit-app .insight-time {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.orbit-app .insights-clear strong {
-  color: var(--green);
-}
-.orbit-app .insights-panel p.insights-note,
-.orbit-app .insights-panel p.insights-muted {
-  font-size: 12px;
-  margin: 10px 0 0;
-}
-.orbit-app .insights-panel p.insights-error {
-  font-size: 13px;
-  color: #c0392b;
-  margin: 0;
-}
-
-.orbit-app .activity.insight-overlap {
-  border-color: #c0392b;
-  box-shadow: inset 4px 0 0 #c0392b;
-}
-.orbit-app .activity.insight-tight {
-  border-color: #d68910;
-  box-shadow: inset 4px 0 0 #d68910;
-}
-.orbit-app .activity.insight-flash {
-  animation: insight-flash 1.2s ease-out;
-}
-@keyframes insight-flash {
-  0%, 40% { outline: 3px solid var(--purple); outline-offset: 2px; }
-  100% { outline: 3px solid transparent; outline-offset: 2px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .orbit-app .activity.insight-flash {
-    animation: none;
-    outline: 3px solid var(--purple);
-  }
 .brand-link {
     display: inline-flex;
     align-items: center;
@@ -1509,4 +1393,126 @@ button:disabled {
 .calendar-delete:hover {
   color: #a32727;
   border-color: #a32727;
+}
+
+/* ==========================================
+   Itinerary check panel (You Jun)
+   ========================================== */
+.orbit-app .insights-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.orbit-app .insights-head .ai-placeholder-title {
+  margin-bottom: 0;
+}
+.orbit-app .insights-gap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.orbit-app .insights-gap .form-select {
+  width: auto;
+  font-size: 12px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.orbit-app .insights-section + .insights-section {
+  margin-top: 14px;
+}
+.orbit-app .insights-section h3 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.orbit-app .insight-item,
+.orbit-app .insight-order {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line, #d6d6d1);
+  border-left: 4px solid var(--line, #d6d6d1);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.orbit-app .insight-item {
+  cursor: pointer;
+}
+.orbit-app .insight-item:hover,
+.orbit-app .insight-item:focus-visible {
+  background: var(--soft);
+}
+.orbit-app .insight-item.overlap {
+  border-left-color: #c0392b;
+}
+.orbit-app .insight-item.tight {
+  border-left-color: #d68910;
+}
+.orbit-app .insight-order {
+  border-left-color: var(--purple);
+}
+.orbit-app .insight-tag {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.orbit-app .insight-order ol {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.orbit-app .insight-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.orbit-app .insights-clear strong {
+  color: var(--green);
+}
+.orbit-app .insights-panel p.insights-note,
+.orbit-app .insights-panel p.insights-muted {
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+.orbit-app .insights-panel p.insights-error {
+  font-size: 13px;
+  color: #c0392b;
+  margin: 0;
+}
+
+/* Activity cards flagged by the itinerary check */
+.orbit-app .activity.insight-overlap {
+  border-color: #c0392b;
+  box-shadow: inset 4px 0 0 #c0392b;
+}
+.orbit-app .activity.insight-tight {
+  border-color: #d68910;
+  box-shadow: inset 4px 0 0 #d68910;
+}
+.orbit-app .activity.insight-flash {
+  animation: insight-flash 1.2s ease-out;
+}
+@keyframes insight-flash {
+  0%, 40% { outline: 3px solid var(--purple); outline-offset: 2px; }
+  100% { outline: 3px solid transparent; outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-app .activity.insight-flash {
+    animation: none;
+    outline: 3px solid var(--purple);
+  }
 }
