@@ -1,6 +1,6 @@
 /* public/css/home.css  (Jason)
    Only what Bootstrap doesn't cover on the Home page:
-   the cover-photo placeholder and the dashed "New trip" tile. */
+   the trip cover (photo or grey placeholder) and the dashed "New trip" tile. */
 
 .trip-cover {
   position: relative;
@@ -44,4 +44,46 @@
   border-radius: 14px;
   font-size: 26px;
   color: #1f1f1e;
+}
+
+/* Destination photo (from Wikimedia Commons) filling the cover */
+.trip-cover.has-photo {
+  overflow: hidden;
+}
+
+.trip-cover__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Text on top of a photo needs a backing to stay readable */
+.trip-cover.has-photo .trip-cover__label {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--bs-body-color);
+}
+
+/* "Photo: <name>" credit. z-index keeps its link above the card's stretched "Open" link. */
+.trip-cover__credit {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  bottom: 6px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.6875rem;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trip-cover__credit a {
+  color: inherit;
 }

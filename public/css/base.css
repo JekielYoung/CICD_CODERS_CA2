@@ -1,6 +1,6 @@
 /* public/css/base.css  
    Loaded AFTER Bootstrap. Sets Orbit's colours on top of Bootstrap and
-   holds the few shared pieces Bootstrap doesn't have (avatars).
+   holds the few shared pieces Bootstrap doesn't have (avatars, destination picker).
    Layout, buttons, forms, cards and spacing come from Bootstrap classes. */
 
 :root {
@@ -56,4 +56,58 @@
 
 .avatars .avatar:nth-child(3) {
   background: #e8e3fa;
+}
+
+/* Destination picker (js/shared/place-picker.js), used on Home and the trip form */
+.place-picker {
+  position: relative;
+}
+
+/* The picker wraps its input, so Bootstrap's ".is-invalid ~ .invalid-feedback"
+   no longer matches. This puts the error message back. */
+.place-picker:has(.is-invalid) ~ .invalid-feedback {
+  display: block;
+}
+
+.place-list {
+  position: absolute;
+  z-index: 1050;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+
+.place-list [role="option"] {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.place-list [role="option"]:hover,
+.place-list [role="option"].active {
+  background: #f4f4f2;
+}
+
+.place-list__name {
+  font-weight: 600;
+}
+
+.place-list__rest,
+.place-list__message {
+  font-size: 0.8125rem;
+  color: var(--bs-secondary-color);
+}
+
+.place-list__message {
+  padding: 6px 10px;
 }

@@ -2,6 +2,8 @@
 // Jekiel Young
 
 const Trip = require("../models/tripModel");
+const { verifyPlace, PlacesUnavailableError } = require("../services/places");
+const { findCoverPhoto } = require("../services/coverPhoto");
 
 // ======================================
 // VALIDATION HELPERS
@@ -65,7 +67,8 @@ async function create(req, res) {
       start_date,
       end_date,
       description,
-      travelers
+      travelers,
+      destination_place_id
     } = req.body || {};
 
     // Validate trip name
@@ -133,10 +136,27 @@ async function create(req, res) {
       return bad(res, "Description must be text.");
     }
 
-    // Send validated data to model
+    // The destination must be a real place picked from the suggestions.
+    // Checked last because it calls an outside service (Photon).
+    // verifyPlace looks the place up again, so a made-up name or id is rejected.
+    const place = await verifyPlace(destination_place_id, destination);
+    if (!place) {
+      return bad(
+        res,
+        "Choose a destination from the suggestions so we know it is a real place."
+      );
+    }
+
+    // Photo of the destination from Wikipedia (null if there is none or Wikipedia is down)
+    const cover = await findCoverPhoto(place);
+
+    // Send validated data to model.
+    // The destination name comes from the verified place, not from the request.
     const result = await Trip.create(req.user.id, {
       title: title.trim(),
-      destination: destination.trim(),
+      destination: place.label,
+      place,
+      cover,
       start_date,
       end_date,
       description: description?.slice(0, 10000) || null,
@@ -146,6 +166,12 @@ async function create(req, res) {
     return res.status(201).json(result);
 
   } catch (error) {
+    if (error instanceof PlacesUnavailableError) {
+      console.warn(error.message);
+      return res.status(503).json({
+        error: "We can't check destinations right now. Please try again shortly."
+      });
+    }
     console.error("Error creating trip:", error);
 
     return res.status(500).json({

@@ -360,6 +360,39 @@ CREATE TABLE IF NOT EXISTS public.password_reset (
 CREATE INDEX IF NOT EXISTS idx_password_reset_user
 ON public.password_reset (user_id);
 
+-- =====================================================
+-- 9. TRIP DESTINATION + COVER PHOTO
+-- =====================================================
+
+-- The destination is a real place picked from Photon (OpenStreetMap) search.
+-- destination_place_id is the OSM type + id, e.g. 'R357794' (Kyoto).
+-- The cover photo is the Wikipedia lead photo (Wikimedia Commons); author + licence are credited on each card.
+-- ADD COLUMN IF NOT EXISTS keeps this safe to run again on an existing database.
+-- Trips created before this have NULLs here and show a grey cover.
+ALTER TABLE public.trip
+    ADD COLUMN IF NOT EXISTS destination_place_id VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS destination_country_code CHAR(2),
+    ADD COLUMN IF NOT EXISTS destination_lat NUMERIC(9,6),
+    ADD COLUMN IF NOT EXISTS destination_lon NUMERIC(9,6),
+    ADD COLUMN IF NOT EXISTS cover_url VARCHAR(1000),
+    ADD COLUMN IF NOT EXISTS cover_alt VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS cover_photographer VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS cover_photographer_url VARCHAR(1000),
+    ADD COLUMN IF NOT EXISTS cover_page_url VARCHAR(1000);
+
+-- Coordinates are both set or both empty, and inside the valid range
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'chk_trip_destination_coords'
+    ) THEN
+        ALTER TABLE public.trip
+            ADD CONSTRAINT chk_trip_destination_coords CHECK (
+                (destination_lat IS NULL AND destination_lon IS NULL)
+                OR (destination_lat BETWEEN -90 AND 90 AND destination_lon BETWEEN -180 AND 180)
+            );
+    END IF;
+END $$;
 
 -- =====================================================
 -- 9. PACKING CHECKLIST ADDITIONS  (Member 3)

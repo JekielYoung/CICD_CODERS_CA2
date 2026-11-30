@@ -1,6 +1,7 @@
 // public/js/trip-form.js
 // New trip form.
-//   1. POST /api/trips  { title, destination, start_date, end_date, travelers }  -> 201 { trip_id }
+//   1. POST /api/trips  { title, destination, destination_place_id, start_date, end_date, travelers }
+//      -> 201 { trip_id }
 //      (the database trigger adds the signed-in user as the Owner in trip_member)
 //   2. POST /api/trips/:tripId/members  { email }  once per traveller added
 //   3. Go to itinerary.html?tripId=<id>
@@ -9,9 +10,13 @@
 // trip being created. If any traveller fails, the page lists them and offers a link
 // to the trip instead of redirecting.
 //
+// The destination must be picked from the suggestions (js/shared/place-picker.js).
+// The server looks the place up again, so typed text alone is never accepted.
+//
 // Edit mode (?tripId=<id>) needs a PATCH /api/trips/:tripId route, which the server
 // does not have yet, so the page says so instead of pretending to save.
 import { api } from './shared/api.js';
+import { attachPlacePicker } from './shared/place-picker.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,6 +39,13 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 let me = null;
 const emails = []; // travellers added on this page, lowercase
+
+// Picking a place clears the "choose a destination" error
+const picker = attachPlacePicker(destInput, {
+  onChange: (place) => {
+    if (place) destInput.classList.remove('is-invalid');
+  },
+});
 
 // ---------- helpers ----------
 
@@ -171,15 +183,15 @@ emailInput.addEventListener('keydown', (e) => {
 function validate() {
   let ok = true;
   const title = nameInput.value.trim();
-  const destination = destInput.value.trim();
+  const place = picker.getPlace();
   const start = startInput.value;
   const end = endInput.value;
 
   if (!title) { fieldError(nameInput, 'error-name', 'Give your trip a name.'); ok = false; }
   else if (title.length > 100) { fieldError(nameInput, 'error-name', 'Trip name must be at most 100 characters.'); ok = false; }
 
-  if (!destination) { fieldError(destInput, 'error-destination', 'Enter a destination.'); ok = false; }
-  else if (destination.length > 100) { fieldError(destInput, 'error-destination', 'Destination must be at most 100 characters.'); ok = false; }
+  if (!destInput.value.trim()) { fieldError(destInput, 'error-destination', 'Enter a destination.'); ok = false; }
+  else if (!place) { fieldError(destInput, 'error-destination', 'Choose a destination from the suggestions.'); ok = false; }
 
   // Both date inputs share one message box, under the end date
   if (!start || !end) {
@@ -203,13 +215,15 @@ function validate() {
     ok = false;
   }
 
-  return ok ? { title, destination, start_date: start, end_date: end } : null;
+  return ok
+    ? { title, destination: place.label, destination_place_id: place.id, start_date: start, end_date: end }
+    : null;
 }
 
 // Puts a server 400 message under the field it is about, otherwise in the alert box
 function showServerError(message) {
   if (/name/i.test(message)) fieldError(nameInput, 'error-name', message);
-  else if (/destination/i.test(message)) fieldError(destInput, 'error-destination', message);
+  else if (/destination|place/i.test(message)) fieldError(destInput, 'error-destination', message);
   else if (/date/i.test(message)) fieldError(endInput, 'error-dates', message);
   else showAlert(message);
 }
@@ -295,12 +309,18 @@ form.addEventListener('submit', async (e) => {
 
 // ---------- start ----------
 
-// Values handed over by the quick-create form on home.html
+// Values handed over by the quick-create form on home.html:
+// ?destination=<label>&place=<id>&start_date=&end_date=
 function prefillFromQuery() {
   const destination = params.get('destination');
+  const placeId = params.get('place');
   const start = params.get('start_date');
   const end = params.get('end_date');
-  if (destination) destInput.value = destination.slice(0, 100);
+  if (destination) {
+    destInput.value = destination.slice(0, 255);
+    // Pick the place again on this page. If it can't be found, the user picks it themselves.
+    if (placeId) picker.selectById(placeId, destInput.value);
+  }
   if (start && isValidDate(start)) startInput.value = start;
   if (end && isValidDate(end) && (!startInput.value || end >= startInput.value)) endInput.value = end;
   updateDayCount();
