@@ -43,6 +43,12 @@ router.get('/:tripId/activities', requireTripAccess(), activity.list);
 // Add a new activity to a trip
 router.post('/:tripId/activities', requireTripAccess(), activity.create);
 
+// Timing warnings and a suggested activity order
+router.get('/:tripId/activities/insights', requireTripAccess(), insights.getInsights);
+
+// Saves the day when a user drags a activity (Sprint 3)
+// router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
+
 // Saves the day when a user drags a activity (Sprint 3)
 // router.patch('/:tripId/activities/reorder', requireTripAccess(), activity.reorder);
 
