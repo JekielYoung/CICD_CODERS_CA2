@@ -6,6 +6,8 @@ const express = require('express');
 const packing = require('../controllers/packingController');
 const requireAuth = require('../middleware/requireAuth');
 const { generateLimiter } = require('../middleware/rateLimiters');
+const requireTripAccess = require('../middleware/requireTripAccess');
+const assignments = require('../controllers/assignmentController');
 
 const router = express.Router();
 
@@ -17,6 +19,9 @@ router.post('/trips/:tripId/packing', requireAuth, packing.createItem);
 
 // Ask the AI for packing suggestions (destination, dates and weather). Nothing is saved.
 router.post('/trips/:tripId/packing/generate', requireAuth, generateLimiter, packing.generateSuggestions);
+
+// Choose who is bringing a shared item; [] unassigns it (Jason)
+router.put('/trips/:tripId/packing/:itemId/assignees', requireAuth, requireTripAccess(), assignments.setAssignees);
 
 // Update an existing packing item
 router.patch('/packing/:itemId', requireAuth, packing.updateItem);

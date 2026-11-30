@@ -1,0 +1,106 @@
+/* public/css/packing-assign.css  (Jason)
+   Item assignment on the Packing page: the "who's bringing it" button on each row,
+   the person filter, and the checkbox list in the dialog.
+   Loaded after packing.css and itinerary.css, and only overrides what it needs. */
+
+/* ---------- person filter, next to All / To pack / Packed ---------- */
+.pk-who {
+  min-height: 42px;
+  max-width: 220px;
+  padding: 8px 32px 8px 12px;
+  border: 1px solid #bbb;
+  border-radius: 7px;
+  background-color: #fff;
+  font-size: 14px;
+}
+
+/* ---------- button on each item row ---------- */
+.pk-assign {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 190px;
+  min-height: 30px;
+  padding: 2px 10px 2px 3px;
+  border: 1px solid #d5d5cf;
+  border-radius: 99px;
+  background: #fff;
+  font-size: 13px;
+  color: inherit;
+}
+.pk-assign:hover { background: #f6f6f3; }
+.pk-assign:focus-visible { outline: 2px solid #5b3fd1; outline-offset: 2px; }
+
+/* Nobody yet: dashed, like a slot waiting to be filled */
+.pk-assign.is-empty {
+  padding: 2px 10px;
+  border-style: dashed;
+  color: #5e5e59;
+}
+
+.pk-assign-names {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Round initials; the signed-in user is filled dark so "mine" is easy to spot */
+.pk-assign-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #8a8a84;
+  border-radius: 50%;
+  background: #ecece8;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1f1f1d;
+}
+.pk-assign .pk-assign-avatar + .pk-assign-avatar { margin-left: -9px; }
+.pk-assign-avatar.is-me { border-color: #1f1f1d; background: #1f1f1d; color: #fff; }
+.pk-assign-avatar.is-more { background: #fff; }
+
+/* ---------- dialog ---------- */
+.pk-assign-item {
+  margin: -8px 0 4px;
+  color: #5e5e59;
+  overflow-wrap: anywhere;
+}
+
+.pk-assign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+}
+
+/* .orbit-dialog label stacks its contents; these rows sit on one line */
+.orbit-dialog .pk-assign-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 7px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.orbit-dialog .pk-assign-option:hover { background: #f6f6f3; }
+.orbit-dialog .pk-assign-option input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+}
+.orbit-dialog .pk-assign-option .pk-assign-avatar { width: 28px; height: 28px; font-size: 11px; }
+
+/* On narrow screens show only the initials on each row */
+@media (max-width: 600px) {
+  .pk-assign-names { display: none; }
+  .pk-assign:not(.is-empty) { padding-right: 3px; }
+}

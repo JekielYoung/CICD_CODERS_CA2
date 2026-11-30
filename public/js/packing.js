@@ -58,6 +58,9 @@
     suggestionError: "",
     addingTo: null, // which category has its inline add form open
     expanded: new Set(), // finished categories the user has opened again
+    // Item assignment (Jason)
+    tripMembers: [], // [{ trip_member_id, user_id, name, role }] from GET /packing
+    who: "all",      // person filter: "all" | "mine" | "none" | a trip_member_id (as a string)
   };
 
   let tripId = null;
@@ -181,9 +184,12 @@
     state.isOwner ||
     (item.created_by !== null && item.created_by === state.userId);
 
-  const visible = (item) =>
+  const visibleByStatus = (item) =>
     state.filter === "all" ||
     (state.filter === "packed" ? item.is_checked : !item.is_checked);
+
+  // Both filters: status (All / To pack / Packed) and person (see section 6b)
+  const visible = (item) => visibleByStatus(item) && visibleByPerson(item);
 
   // Shown before each category name, so the list is quicker to scan
   const CATEGORY_ICONS = {
@@ -252,6 +258,9 @@
       right.append(tag);
     }
 
+    // Who is bringing it (Jason)
+    right.append(buildAssignButton(item));
+
     if (canManage(item)) {
       const del = document.createElement("button");
       del.type = "button";
@@ -295,7 +304,7 @@
     // A finished category folds down to its heading (only in the "All" view,
     // so "Packed" still lists everything). Show / Hide opens it again.
     if (!allPacked) state.expanded.delete(category); // fold again next time it is finished
-    const foldable = allPacked && state.filter === "all";
+    const foldable = allPacked && state.filter === "all" && state.who === "all";
     const folded = foldable && !state.expanded.has(category);
 
     if (foldable) {
@@ -431,6 +440,237 @@
   }
 
   // ==========================================
+  // 6b. ITEM ASSIGNMENT (Jason)
+  // ==========================================
+  //
+  // "John brings the portable charger": each shared item can be given to one or
+  // more people on the trip, and the person filter shows one person's items.
+  //   GET /api/trips/:tripId/packing  -> items[].assignees = [trip_member_id, ...]
+  //                                      members = [{ trip_member_id, user_id, name }]
+  //   PUT /api/trips/:tripId/packing/:itemId/assignees  { trip_member_ids: [...] }
+  // Anyone on the trip can assign items, the same way anyone can tick them.
+
+  const memberById = (id) => state.tripMembers.find((m) => m.trip_member_id === id);
+
+  // The signed-in user's trip_member_id
+  function myMemberId() {
+    const me = state.tripMembers.find((m) => Number(m.user_id) === Number(state.userId));
+    return me ? me.trip_member_id : null;
+  }
+
+  function visibleByPerson(item) {
+    const assignees = item.assignees || [];
+    if (state.who === "all") return true;
+    if (state.who === "none") return assignees.length === 0;
+    const id = state.who === "mine" ? myMemberId() : Number(state.who);
+    return assignees.includes(id);
+  }
+
+  const firstName = (name) => String(name || "?").trim().split(/\s+/)[0];
+
+  function initialsOf(name) {
+    return String(name || "?")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("");
+  }
+
+  // "You", "John", "You and John", "John, Mary and 2 others"
+  function namesOf(ids) {
+    const mine = myMemberId();
+    const names = ids
+      .map((id) => (id === mine ? "You" : firstName(memberById(id)?.name)))
+      .filter(Boolean);
+    if (names.length <= 2) return names.join(" and ");
+    return `${names.slice(0, 2).join(", ")} and ${names.length - 2} other${names.length === 3 ? "" : "s"}`;
+  }
+
+  // Shows who is bringing the item; click to change. "Assign" when nobody is.
+  function buildAssignButton(item) {
+    const ids = (item.assignees || []).filter((id) => memberById(id));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pk-assign";
+    button.classList.toggle("is-empty", ids.length === 0);
+
+    if (ids.length === 0) {
+      button.textContent = "Assign";
+      button.setAttribute("aria-label", `Assign ${item.item_name} to someone`);
+    } else {
+      // Up to three initials, then "+N"
+      const mine = myMemberId();
+      for (const id of ids.slice(0, 3)) {
+        const dot = document.createElement("span");
+        dot.className = "pk-assign-avatar";
+        dot.classList.toggle("is-me", id === mine);
+        dot.textContent = initialsOf(memberById(id).name);
+        button.append(dot);
+      }
+      if (ids.length > 3) {
+        const more = document.createElement("span");
+        more.className = "pk-assign-avatar is-more";
+        more.textContent = `+${ids.length - 3}`;
+        button.append(more);
+      }
+      const label = document.createElement("span");
+      label.className = "pk-assign-names";
+      label.textContent = namesOf(ids);
+      button.append(label);
+      button.setAttribute("aria-label", `${namesOf(ids)} ${ids.length === 1 && ids[0] !== mine ? "is" : "are"} bringing ${item.item_name}. Change`);
+    }
+    button.title = "Who's bringing this?";
+    button.addEventListener("click", () => openAssign(item, button));
+    return button;
+  }
+
+  // Person filter: Everyone / Mine / Unassigned / one option per other member, with counts
+  function renderPersonFilter() {
+    const select = $("#packWho");
+    if (!select) return;
+
+    const count = (test) => state.items.filter(test).length;
+    const mine = myMemberId();
+    const option = (value, text) => {
+      const o = document.createElement("option");
+      o.value = value;
+      o.textContent = text;
+      return o;
+    };
+
+    const options = [
+      option("all", "Everyone"),
+      option("mine", `Mine (${count((i) => (i.assignees || []).includes(mine))})`),
+      option("none", `Unassigned (${count((i) => !(i.assignees || []).length)})`),
+    ];
+    const others = state.tripMembers.filter((m) => m.trip_member_id !== mine);
+    if (others.length) {
+      const group = document.createElement("optgroup");
+      group.label = "By person";
+      for (const m of others) {
+        group.append(option(String(m.trip_member_id),
+          `${m.name} (${count((i) => (i.assignees || []).includes(m.trip_member_id))})`));
+      }
+      options.push(group);
+    }
+    select.replaceChildren(...options);
+
+    // Keep the current choice unless that person has left the trip
+    const stillThere = [...select.querySelectorAll("option")].some((o) => o.value === state.who);
+    if (!stillThere) state.who = "all";
+    select.value = state.who;
+  }
+
+  // "Who's bringing <item>?" dialog: one checkbox per trip member
+  function openAssign(item, opener) {
+    if (!state.tripMembers.length) {
+      toast("Could not load the people on this trip. Refresh the page.");
+      return;
+    }
+
+    // Static markup only; member and item names are added with textContent below
+    $("#modalRoot").innerHTML = `
+      <div class="orbit-dialog-backdrop" id="assignBackdrop">
+        <div class="orbit-dialog" role="dialog" aria-modal="true" aria-labelledby="assignTitle">
+          <button class="close" id="assignClose" aria-label="Close" type="button">x</button>
+          <h2 id="assignTitle">Who's bringing it?</h2>
+          <p class="pk-assign-item" id="assignItem"></p>
+          <form id="assignForm" novalidate>
+            <fieldset class="pk-assign-list" id="assignList">
+              <legend class="visually-hidden">Trip members</legend>
+            </fieldset>
+            <p class="pk-invite-error" id="assignError" role="alert" hidden></p>
+            <div class="modal-actions">
+              <button type="button" class="btn" id="assignNobody">Nobody</button>
+              <button type="button" class="btn" id="assignCancel">Cancel</button>
+              <button type="submit" class="btn btn-dark">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    $("#assignItem").textContent = item.item_name;
+
+    const mine = myMemberId();
+    const current = new Set(item.assignees || []);
+    const list = $("#assignList");
+    for (const m of state.tripMembers) {
+      const label = document.createElement("label");
+      label.className = "pk-assign-option";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = String(m.trip_member_id);
+      box.checked = current.has(m.trip_member_id);
+      const dot = document.createElement("span");
+      dot.className = "pk-assign-avatar";
+      dot.classList.toggle("is-me", m.trip_member_id === mine);
+      dot.setAttribute("aria-hidden", "true");
+      dot.textContent = initialsOf(m.name);
+      const name = document.createElement("span");
+      name.textContent = m.trip_member_id === mine ? `${m.name} (you)` : m.name;
+      label.append(box, dot, name);
+      list.append(label);
+    }
+
+    const form = $("#assignForm");
+    const errorBox = $("#assignError");
+
+    const close = () => {
+      $("#modalRoot").replaceChildren();
+      document.removeEventListener("keydown", onKey);
+      if (opener && opener.isConnected) opener.focus();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+
+    $("#assignClose").addEventListener("click", close);
+    $("#assignCancel").addEventListener("click", close);
+    $("#assignNobody").addEventListener("click", () => {
+      list.querySelectorAll("input").forEach((box) => { box.checked = false; });
+      form.requestSubmit();
+    });
+    $("#assignBackdrop").addEventListener("mousedown", (e) => {
+      if (e.target.id === "assignBackdrop") close();
+    });
+    document.addEventListener("keydown", onKey);
+    (list.querySelector("input:checked") || list.querySelector("input"))?.focus();
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.hidden = true;
+      const ids = [...list.querySelectorAll("input:checked")].map((box) => Number(box.value));
+      const buttons = form.querySelectorAll("button");
+      buttons.forEach((b) => { b.disabled = true; });
+
+      try {
+        const data = await api(endpoint(`/packing/${item.item_id}/assignees`), {
+          method: "PUT",
+          body: JSON.stringify({ trip_member_ids: ids }),
+        });
+        item.assignees = (data.assignees || []).map((a) => a.trip_member_id);
+        close();
+        renderPersonFilter();
+        render();
+        toast(ids.length ? `${namesOf(item.assignees)} will bring “${item.item_name}”.` : `“${item.item_name}” is unassigned.`);
+      } catch (error) {
+        if (error.status === 404) {
+          close();
+          toast("That item has been removed.");
+          await load();
+          return;
+        }
+        // Shown inside the dialog: the toast would sit behind the backdrop
+        errorBox.textContent = error.message;
+        errorBox.hidden = false;
+        buttons.forEach((b) => { b.disabled = false; });
+      }
+    });
+  }
+
+  // ==========================================
   // 7. PACKING LIST SERVER CALLS
   // ==========================================
 
@@ -442,8 +682,10 @@
 
       state.items = data.items || [];
       state.isOwner = Boolean(data.is_owner);
+      state.tripMembers = data.members || [];
 
       hideAlert();
+      renderPersonFilter();
       render();
     } catch (error) {
       state.items = [];
@@ -914,6 +1156,12 @@
   }
 
   $("#inviteBtn").addEventListener("click", openInvite);
+
+  // Person filter (Jason)
+  $("#packWho").addEventListener("change", (e) => {
+    state.who = e.target.value;
+    render();
+  });
 
   // ==========================================
   // 10. START

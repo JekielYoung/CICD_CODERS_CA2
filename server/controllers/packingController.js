@@ -5,6 +5,7 @@
 const Packing = require('../models/packingModel');
 const { serverError } = require('../utils/errors');
 const Trip = require('../models/tripModel');
+const Assignments = require('../models/assignmentModel');
 const weatherService = require('../services/weatherService');
 const packingAi = require('../services/packingAiService');
 
@@ -101,11 +102,18 @@ exports.listItems = async (req, res) => {
     const access = await Packing.getTripAccess(tripId, req.user.id);
     if (!access) return tripNotFound(res);
 
-    const items = await Packing.listByTrip(tripId);
+    const [rows, members, assigned] = await Promise.all([
+      Packing.listByTrip(tripId),
+      Assignments.listMembers(tripId),
+      Assignments.mapForTrip(tripId),
+    ]);
+
+    // Who is bringing each item (Jason): assignees = [trip_member_id, ...]
+    const items = rows.map((item) => ({ ...item, assignees: assigned.get(item.item_id) || [] }));
 
      // Count checked items
     const packed = items.filter((i) => i.is_checked).length;
-    res.json({ trip_id: tripId, is_owner: access.isOwner, total: items.length, packed, items });
+    res.json({ trip_id: tripId, is_owner: access.isOwner, total: items.length, packed, items, members });
   } catch (err) {
     serverError(res, err);
   }
