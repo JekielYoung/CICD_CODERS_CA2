@@ -212,7 +212,7 @@ function tripCard(trip, today) {
   const count = Number(trip.traveler_count) || 1;
   footer.append(el('span', 'small text-secondary', `${count} ${count === 1 ? 'traveller' : 'travellers'}`));
   const open = el('a', 'fw-semibold link-dark stretched-link', 'Open →');
-  open.href = `itinerary.html?tripId=${encodeURIComponent(trip.trip_id)}`;
+  open.href = `itinerary.html?trip=${encodeURIComponent(trip.trip_id)}`;
   open.setAttribute('aria-label', `Open ${trip.title}`);
   footer.append(open);
   body.append(footer);
@@ -392,4 +392,4 @@ async function init() {
   }
 }
 
-init();
+init();

@@ -5,7 +5,8 @@
     "db:init": "node database/init_tables.js",
     "db:init:test": "node database/init_tables.js --test",
     "test": "jest tests/api --runInBand",
-    "test:e2e": "playwright test tests/e2e"
+    "test:e2e": "playwright test tests/e2e",
+    "test:trips": "jest tests/api/trips.test.js --runInBand"
   },
   "jest": {
     "testEnvironment": "node",

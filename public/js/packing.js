@@ -740,12 +740,12 @@
       if (d.tab === "packing") return;
 
       if (d.tab === "itinerary") {
-        window.location.href = `/itinerary.html?tripId=${tripId}`;
+        window.location.href = `/itinerary.html?trip=${tripId}`;
         return;
       }
 
       if (d.tab === "documents") {
-        window.location.href = `/document-locker.html?tripId=${tripId}`;
+        window.location.href = `/document-locker.html?trip=${tripId}`;
         return;
       }
 
@@ -818,7 +818,7 @@
       // VALIDATE TRIP ID FROM URL
       // ======================================
 
-      const queryId = new URLSearchParams(window.location.search).get("tripId");
+      const queryId = new URLSearchParams(window.location.search).get("trip");
 
       const tripIdNumber = Number(queryId);
 
