@@ -1066,12 +1066,12 @@
     // Navigation tabs
     if (d.tab) {
       if (d.tab === "packing") {
-        window.location.href = `/packing.html?tripId=${tripId}`;
+        window.location.href = `/packing.html?trip=${tripId}`;
         return;
       }
 
       if (d.tab === "documents") {
-        window.location.href = `document-locker.html?tripId=${tripId}`;
+        window.location.href = `document-locker.html?trip=${tripId}`;
         return;
       }
       if (d.tab !== "itinerary") {
