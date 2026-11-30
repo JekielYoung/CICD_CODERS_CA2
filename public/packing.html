@@ -20,6 +20,7 @@ Class: DIT/2B/02 */ -->
     <!-- Shared trip-page styles, then the packing additions -->
     <link rel="stylesheet" href="./css/itinerary.css" />
     <link rel="stylesheet" href="./css/packing.css" />
+    <link rel="stylesheet" href="./css/packing-assign.css" />
 
     <!-- Redirect to login before the page shows if there is no token -->
     <script type="module" src="js/shared/auth-check.js"></script>
@@ -112,13 +113,19 @@ Class: DIT/2B/02 */ -->
                     <span id="packedBarFill"></span>
                 </div>
 
-                <!-- Filter. "Mine" / "Unassigned" arrive with Member 4's
-                     item assignment feature; these three work on today's data. -->
+                <!-- Status filter -->
                 <div class="segmented" id="packFilter">
                     <button type="button" class="active" data-filter="all">All</button>
                     <button type="button" data-filter="todo">To pack</button>
                     <button type="button" data-filter="packed">Packed</button>
                 </div>
+
+                <!-- Person filter (item assignment, Jason): Everyone / Mine / Unassigned /
+                     one option per trip member. packing.js fills it with counts. -->
+                <label class="visually-hidden" for="packWho">Show items for</label>
+                <select class="pk-who" id="packWho">
+                    <option value="all">Everyone</option>
+                </select>
 
                 <!-- Opens the Smart packing menu on the right -->
                 <button type="button" class="pk-menu-btn" id="suggToggle"
