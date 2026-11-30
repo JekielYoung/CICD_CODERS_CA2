@@ -26,6 +26,12 @@ router.post('/', trip.create);
 // Display the trip details
 router.get('/:tripId', requireTripAccess(), trip.detail);
 
+// Edit the trip's name, destination and dates (Owner only) (Jason)
+router.patch('/:tripId', requireTripAccess(true), trip.update);
+
+// Delete the trip and everything in it (Owner only) (Jason)
+router.delete('/:tripId', requireTripAccess(true), trip.remove);
+
 // Extend the trip's end date by one day. (Owner only)
 router.post('/:tripId/extend-day', requireTripAccess(true), trip.extendDay);
 

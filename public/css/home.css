@@ -87,3 +87,18 @@
 .trip-cover__credit a {
   color: inherit;
 }
+
+/* ⋯ Edit / Delete menu on trips you own. z-index keeps it above the stretched "Open" link. */
+.trip-menu {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 8px;
+}
+
+.trip-menu__btn {
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
+}

@@ -190,6 +190,32 @@ function addCoverPhoto(cover, trip) {
   return true;
 }
 
+// ⋯ menu on the trips you own: Edit (trip-form.html?trip=<id>) and Delete (confirm dialog).
+// Sits above the card's stretched "Open" link (see .trip-menu in home.css).
+function tripMenu(trip) {
+  const wrap = el('div', 'dropdown trip-menu');
+  const toggle = el('button', 'btn btn-light btn-sm border trip-menu__btn', '⋯');
+  toggle.type = 'button';
+  toggle.dataset.bsToggle = 'dropdown';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-label', `Options for ${trip.title}`);
+
+  const menu = el('ul', 'dropdown-menu dropdown-menu-end');
+  const edit = el('a', 'dropdown-item', 'Edit trip');
+  edit.href = `trip-form.html?trip=${encodeURIComponent(trip.trip_id)}`;
+  const del = el('button', 'dropdown-item text-danger', 'Delete trip');
+  del.type = 'button';
+  del.addEventListener('click', () => openDeleteDialog(trip));
+  const li1 = el('li');
+  li1.append(edit);
+  const li2 = el('li');
+  li2.append(del);
+  menu.append(li1, li2);
+
+  wrap.append(toggle, menu);
+  return wrap;
+}
+
 function tripCard(trip, today) {
   const col = el('div', 'col');
   const card = el('article', 'card h-100');
@@ -199,6 +225,9 @@ function tripCard(trip, today) {
   cover.append(el('span', 'badge rounded-pill text-bg-light border', statusLabel(trip, today)));
   if (view === 'shared' || trip.user_id !== state.me.id) {
     cover.append(el('span', 'trip-cover__label', 'Shared with you'));
+  } else {
+    // On the card, not the cover: a cover with a photo clips anything that overflows it
+    card.append(tripMenu(trip));
   }
 
   const body = el('div', 'card-body d-flex flex-column');
@@ -363,6 +392,65 @@ quickForm.addEventListener('submit', (e) => {
   [qtStart, qtEnd].forEach((input) => { input.disabled = !input.value; });
   // Re-enable after the browser has read the form (matters if the user comes back with Back)
   setTimeout(() => { qtStart.disabled = false; qtEnd.disabled = false; }, 0);
+});
+
+// ---------- delete trip ----------
+// DELETE /api/trips/:tripId  (owner only) -> 204
+
+const deleteModalEl = $('delete-modal');
+const deleteForm = $('delete-form');
+const deleteConfirm = $('delete-confirm');
+const deleteBtn = $('delete-btn');
+const deleteError = $('delete-error');
+let deleting = null; // the trip the dialog is open for
+
+// Case and spaces at the ends don't matter when typing the name
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function openDeleteDialog(trip) {
+  deleting = trip;
+  $('delete-name').textContent = trip.title;
+  deleteConfirm.value = '';
+  deleteConfirm.placeholder = trip.title;
+  deleteError.hidden = true;
+  deleteBtn.disabled = true;
+  deleteBtn.textContent = 'Delete trip';
+  window.bootstrap.Modal.getOrCreateInstance(deleteModalEl).show();
+}
+
+deleteModalEl.addEventListener('shown.bs.modal', () => deleteConfirm.focus());
+
+deleteConfirm.addEventListener('input', () => {
+  deleteBtn.disabled = !deleting || !sameName(deleteConfirm.value, deleting.title);
+});
+
+deleteForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!deleting || !sameName(deleteConfirm.value, deleting.title)) return;
+
+  const trip = deleting;
+  deleteBtn.disabled = true;
+  deleteBtn.textContent = 'Deleting...';
+  deleteError.hidden = true;
+  try {
+    await api(`/trips/${encodeURIComponent(trip.trip_id)}`, { method: 'DELETE' });
+  } catch (err) {
+    // 404: already gone (deleted in another tab), so just drop the card
+    if (err.status !== 404) {
+      deleteError.textContent = err.message || 'Could not delete the trip. Please try again.';
+      deleteError.hidden = false;
+      deleteBtn.disabled = false;
+      deleteBtn.textContent = 'Delete trip';
+      return;
+    }
+  }
+
+  state.trips = state.trips.filter((t) => t.trip_id !== trip.trip_id);
+  deleting = null;
+  window.bootstrap.Modal.getOrCreateInstance(deleteModalEl).hide();
+  renderSubtitle();
+  renderCounts();
+  renderGrid();
 });
 
 // ---------- start ----------
