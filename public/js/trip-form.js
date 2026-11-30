@@ -266,7 +266,7 @@ form.addEventListener('submit', async (e) => {
     return;
   }
 
-  const tripUrl = `itinerary.html?tripId=${encodeURIComponent(tripId)}`;
+  const tripUrl = `itinerary.html?trip=${encodeURIComponent(tripId)}`;
 
   // 2. Add travellers one by one, collecting the ones that fail
   const failed = [];
