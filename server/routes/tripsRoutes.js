@@ -3,6 +3,7 @@ const express = require('express');
 
 const trip = require('../controllers/tripController');
 const activity = require('../controllers/activityController');
+const weather = require('../controllers/weatherController');
 
 const requireAuth = require('../middleware/requireAuth');
 
@@ -29,6 +30,10 @@ router.post('/:tripId/extend-day', requireTripAccess(true), trip.extendDay);
 
 // Add an existing registered Orbit user to a trip
 router.post('/:tripId/members', requireTripAccess(true), trip.addMember);
+
+// Weather for the trip's destination and dates (Pyae Phyo Maung)
+// Live forecast within 16 days, typical weather beyond that
+router.get('/:tripId/weather', requireTripAccess(), weather.forTrip);
 
 
 // Activities
