@@ -72,12 +72,6 @@ These styles override the workspace layout defined in itinerary.css.
 }
 
 /* ---------- category panels ---------- */
-/* itinerary.css styles .avatar but not the row, so space them here */
-.orbit-app .avatars {
-  display: flex;
-  gap: 6px;
-}
-
 /*
 Masonry: two columns where each card sits straight under the one above it,
 so a short category never leaves a gap beside a long one.
@@ -313,4 +307,52 @@ One column once there is no room.
 
 @media (prefers-reduced-motion: reduce) {
   .pk-progress span { transition: none; }
+}
+/* ---------- user menu (top right) ---------- */
+/* Name pill like the Home page. Own classes, because itinerary.css restyles .btn */
+.pk-user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 16px 4px 4px;
+  border: 1px solid #1f1f1e;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f1f1e;
+  white-space: nowrap;
+}
+.pk-user-btn:hover,
+.pk-user-btn[aria-expanded="true"] {
+  background: var(--soft);
+}
+.pk-user-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #dbe7fb;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pk-user-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 670px) {
+  .pk-user-btn { padding: 3px; }
+  .pk-user-name { display: none; }
+}
+
+/* ---------- invite dialog ---------- */
+.pk-invite-error {
+  color: #b42318;
+  font-size: 14px;
+  margin: 0;
+}
+.orbit-dialog .pk-invite-note {
+  display: block;
+  margin-top: 14px;
 }
