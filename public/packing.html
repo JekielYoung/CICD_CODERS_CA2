@@ -67,12 +67,24 @@ Class: DIT/2B/02 */ -->
         </nav>
 
         <!-- ================================== -->
-        <!-- 3. TRAVELERS AND INVITE            -->
+        <!-- 3. TRAVELERS, INVITE AND USER MENU -->
         <!-- ================================== -->
 
         <div class="trip-header-right">
-            <div id="memberAvatars" class="avatars" title="Trip members"></div>
-            <button class="btn" id="inviteBtn" type="button">Invite</button>
+            <!-- Only the trip owner sees this (packing.js shows it) -->
+            <button class="btn" id="inviteBtn" type="button" hidden>Invite</button>
+
+            <!-- Logged-in user: name pill with a Log out dropdown (Bootstrap) -->
+            <div class="dropdown pk-user-menu">
+                <button class="pk-user-btn" type="button" id="userMenuBtn"
+                        data-bs-toggle="dropdown" aria-expanded="false">
+                    <span class="pk-user-avatar" id="userInitials" aria-hidden="true"></span>
+                    <span class="pk-user-name" id="userName"></span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenuBtn">
+                    <li><button class="dropdown-item" type="button" id="logoutBtn">Log out</button></li>
+                </ul>
+            </div>
         </div>
 
     </header>
@@ -169,11 +181,16 @@ Class: DIT/2B/02 */ -->
 
     <div id="toast" class="orbit-toast hidden" role="status"></div>
 
+    <!-- Invite Friends dialog is drawn in here by packing.js -->
+    <div id="modalRoot"></div>
+
     <!-- Used to check whether the user owns the trip -->
     <input type="hidden" id="currentUserId" value="" />
 
 </div>
 
+<!-- Bootstrap JS: needed for the user menu dropdown -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="./js/packing.js"></script>
 </body>
 </html>
