@@ -4,7 +4,7 @@
 //      -> 201 { trip_id }
 //      (the database trigger adds the signed-in user as the Owner in trip_member)
 //   2. POST /api/trips/:tripId/members  { email }  once per traveller added
-//   3. Go to itinerary.html?tripId=<id>
+//   3. Go to itinerary.html?trip=<id>
 //
 // Step 2 runs after the trip exists, so an email with no Orbit account cannot stop the
 // trip being created. If any traveller fails, the page lists them and offers a link
@@ -13,7 +13,7 @@
 // The destination must be picked from the suggestions (js/shared/place-picker.js).
 // The server looks the place up again, so typed text alone is never accepted.
 //
-// Edit mode (?tripId=<id>) needs a PATCH /api/trips/:tripId route, which the server
+// Edit mode (?trip=<id>, or the older ?tripId=<id>) needs a PATCH /api/trips/:tripId route, which the server
 // does not have yet, so the page says so instead of pretending to save.
 import { api } from './shared/api.js';
 import { attachPlacePicker } from './shared/place-picker.js';
@@ -266,7 +266,7 @@ form.addEventListener('submit', async (e) => {
     return;
   }
 
-  const tripUrl = `itinerary.html?tripId=${encodeURIComponent(tripId)}`;
+  const tripUrl = `itinerary.html?trip=${encodeURIComponent(tripId)}`;
 
   // 2. Add travellers one by one, collecting the ones that fail
   const failed = [];
