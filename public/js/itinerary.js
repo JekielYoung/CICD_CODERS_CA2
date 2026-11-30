@@ -465,6 +465,63 @@
     `;
   }
 
+  // Display trip activities in a monthly calendar using the existing itinerary data and forms.
+  function renderCalendar(el) {
+    // Open the month of the selected itinerary day using local dates at noon.
+    const selected = new Date(state.selectedDay + "T12:00:00");
+    const year = selected.getFullYear();
+    const month = selected.getMonth();
+    const first = new Date(year, month, 1, 12);
+    const last = new Date(year, month + 1, 0, 12);
+    // Leave blank cells before the first day and fill complete Monday–Sunday weeks.
+    const offset = (first.getDay() + 6) % 7; // Monday first
+    const cells = Math.ceil((offset + last.getDate()) / 7) * 7;
+    // Work out the first and last trip months to disable navigation beyond the trip.
+    const start = state.days[0].slice(0, 7);
+    const end = state.days[state.days.length - 1].slice(0, 7);
+    const current = iso(first).slice(0, 7);
+    // Build one calendar cell for each position, allowing activities only on dates within the trip.
+    const dates = Array.from({ length: cells }, (_, i) => {
+      const date = new Date(year, month, i - offset + 1, 12);
+      const value = iso(date);
+      const inMonth = date.getMonth() === month;
+      const inTrip = inMonth && state.days.includes(value);
+      if (!inMonth) return '<div class="calendar-cell calendar-outside" aria-hidden="true"></div>';
+      if (!inTrip) return `<div class="calendar-cell calendar-outside"><span>${date.getDate()}</span></div>`;
+      // Show only activities that match the selected status filter, in their saved order.
+      const shown = acts(value).filter(matches);
+      return `
+        <section id="column-${value}" class="calendar-cell calendar-trip-day ${value === state.selectedDay ? 'calendar-selected' : ''}" aria-label="${esc(fmt(value))}">
+          <div class="calendar-date">
+            <strong>${date.getDate()}</strong>
+            <button type="button" class="calendar-add" data-addday="${value}" aria-label="Add activity on ${esc(fmt(value))}">+</button>
+          </div>
+          ${shown.map(a => `
+            <div class="calendar-entry">
+              <button type="button" class="calendar-activity ${statusClass(a.status)}" data-edit="${a.activity_id}" title="${esc(a.title)}">
+                <small>${esc(toTime(a.start_time) || 'Any time')} &middot; ${esc(a.status)}</small>
+                <span>${esc(a.title)}</span>
+              </button>
+              <button type="button" class="calendar-delete" data-delete="${a.activity_id}" aria-label="Delete ${esc(a.title)}" title="Delete activity">&times;</button>
+            </div>`).join('') || '<small class="calendar-empty">No activities</small>'}
+        </section>`;
+    });
+    el.innerHTML = `
+      <div class="calendar-view">
+        <div class="calendar-toolbar">
+          <button type="button" class="mini-action" data-calendar-step="-1" ${current <= start ? 'disabled' : ''} aria-label="Previous month">‹</button>
+          <h2>${selected.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>
+          <button type="button" class="mini-action" data-calendar-step="1" ${current >= end ? 'disabled' : ''} aria-label="Next month">›</button>
+        </div>
+        <div class="calendar-scroll">
+          <div class="calendar-grid">
+            ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<div class="calendar-weekday">${d}</div>`).join('')}
+            ${dates.join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
   // ==========================================
   // 10. RENDER ITINERARY VIEW
   // ==========================================
@@ -536,12 +593,8 @@
       return;
     }
 
-    // Calendar placeholder
-    el.innerHTML = `
-      <div class="empty-state">
-        Calendar view is not implemented yet.
-      </div>
-    `;
+    // Display the calendar instead of the Columns or List layout.
+    renderCalendar(el);
   }
 
   function render() {
@@ -1052,11 +1105,26 @@
       renderItinerary();
     }
 
+    // Navigate between months within the trip.
+    if (d.calendarStep) {
+      const date = new Date(state.selectedDay + "T12:00:00");
+      const next = new Date(date.getFullYear(), date.getMonth() + Number(d.calendarStep), 1, 12);
+      const nextDay = state.days.find(day => day.slice(0, 7) === iso(next).slice(0, 7));
+      if (nextDay) {
+        // Select the first trip day in the new month and keep the sidebar in sync.
+        state.selectedDay = nextDay;
+        renderSidebar();
+        renderItinerary();
+      }
+      return;
+    }
+
     // Select day from sidebar
     if (d.pickday) {
       state.selectedDay = d.pickday;
 
       renderSidebar();
+      if (state.view === "calendar") renderItinerary();
 
       $("#column-" + d.pickday)?.scrollIntoView({
         behavior: "smooth",
@@ -1155,7 +1223,7 @@
 
     const queryId = new URLSearchParams(
       window.location.search
-    ).get("tripId");
+    ).get("trip");
 
     // Check if trip ID is a positive, safe integer
     const tripIdNumber = Number(queryId);
