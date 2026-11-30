@@ -3,6 +3,7 @@ const express = require('express');
 
 const trip = require('../controllers/tripController');
 const activity = require('../controllers/activityController');
+const insights = require('../controllers/insightsController');
 const weather = require('../controllers/weatherController');
 
 const requireAuth = require('../middleware/requireAuth');
