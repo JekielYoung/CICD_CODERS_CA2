@@ -52,6 +52,9 @@
   };
 
   let tripId = null;
+  // Track one visual drag and prevent a second move while the first is saving.
+  let drag = null;
+  let reorderPending = false;
 
   // ==========================================
   // 2. DATE AND TIME HELPERS
@@ -355,11 +358,12 @@
 
   function card(a) {
     return `
-      <article class="activity" data-id="${a.activity_id}">
+      <article class="activity${state.filter === "all" ? " activity-draggable" : ""}" data-id="${a.activity_id}">
 
         <div class="activity-head">
 
           <div class="activity-time">
+            ${state.filter === "all" ? `<span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>` : ""}
             ${esc(toTime(a.start_time) || "Any time")}
 
             ${
@@ -527,6 +531,8 @@
   // ==========================================
 
   function renderItinerary() {
+    // Cancel an unfinished drag before replacing its activity cards.
+    clearDrag();
     const el = $("#itineraryContent");
 
     if (!state.trip) {
@@ -590,6 +596,7 @@
         </div>
       `;
 
+      ReadMore();
       return;
     }
 
@@ -1162,6 +1169,244 @@
   });
 
   // ==========================================
+  // ACTIVITY REORDERING
+  // ==========================================
+  // Save the selected position and refresh the itinerary and its insights without jumping to Day 1.
+  async function moveActivity(id, date, beforeId = null) {
+    if (reorderPending || state.filter !== "all") return;
+    reorderPending = true;
+    const boardScroll = content.querySelector(".board")?.scrollLeft ?? 0;
+    let saved = false;
+    try {
+      await api(endpoint("/activities/reorder"), {
+        method: "PATCH",
+        body: JSON.stringify({ activity_id: id, activity_date: date, before_activity_id: beforeId }),
+      });
+      saved = true;
+      state.selectedDay = date;
+      await refresh();
+      toast("Activity reordered.");
+    } catch (error) {
+      // Restore the last known order on rejection; if saving succeeded, ask the user to reload.
+      if (!saved) renderItinerary();
+      toast(saved ? "Activity saved. Refresh the page to reload the itinerary." : error.message);
+    } finally {
+      const board = content.querySelector(".board");
+      if (board) board.scrollLeft = boardScroll;
+      reorderPending = false;
+    }
+  }
+
+  const content = $("#itineraryContent");
+  const daySelector = ".day-column, .list-section";
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  // Return the actual layout position, not the temporary animated position of a shifting card.
+  function layoutRect(card) {
+    const rect = card.getBoundingClientRect();
+    const transform = getComputedStyle(card).transform;
+    const matrix = transform === "none" ? null : new DOMMatrixReadOnly(transform);
+    const x = matrix?.m41 ?? 0;
+    const y = matrix?.m42 ?? 0;
+    return { left: rect.left - x, top: rect.top - y, right: rect.right - x,
+      bottom: rect.bottom - y, width: rect.width, height: rect.height };
+  }
+
+  // Slide neighbouring cards into their new positions rather than abruptly jumping them.
+  function animateLayout(change) {
+    const cards = [...content.querySelectorAll(".activity:not(.drag-source)")];
+    const old = cards.map(card => [card, card.getBoundingClientRect()]);
+    cards.forEach(card => card.getAnimations().forEach(animation => animation.cancel()));
+    change();
+    if (reduceMotion.matches) return;
+    for (const [card, previous] of old) {
+      const next = card.getBoundingClientRect();
+      const x = previous.left - next.left;
+      const y = previous.top - next.top;
+      if (Math.abs(x) > 1 || Math.abs(y) > 1) {
+        card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
+          { duration: 160, easing: "ease-out" });
+      }
+    }
+  }
+
+  // Lift a visual copy out of the scrollable board so the card can follow the pointer across days.
+  function liftCard() {
+    const d = drag;
+    const rect = d.card.getBoundingClientRect();
+    d.offsetX = d.startX - rect.left;
+    d.offsetY = d.startY - rect.top;
+    d.ghost = d.card.cloneNode(true);
+    d.ghost.classList.add("activity-drag-ghost");
+    d.ghost.classList.remove("activity-draggable");
+    d.ghost.removeAttribute("data-id");
+    d.ghost.setAttribute("aria-hidden", "true");
+    d.ghost.inert = true;
+    d.ghost.style.width = `${rect.width}px`;
+    d.ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+    (content.closest(".orbit-app") || document.body).append(d.ghost);
+
+    // Reserve the card's exact space until the user drags it to another position.
+    d.placeholder = document.createElement("div");
+    d.placeholder.className = "activity-drop-placeholder";
+    d.placeholder.setAttribute("aria-hidden", "true");
+    d.placeholder.style.height = `${rect.height}px`;
+    d.card.before(d.placeholder);
+    d.card.classList.add("drag-source");
+    d.day = d.card.closest(daySelector);
+    d.day.classList.add("activity-drop-day");
+    d.valid = true;
+    document.body.classList.add("itinerary-drag-active");
+    content.setPointerCapture(d.pointerId);
+    d.frame = requestAnimationFrame(dragFrame);
+  }
+
+  // Find the day under the pointer, including the blank area below a shorter day column.
+  function dayUnderPointer(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    const day = hit?.closest(daySelector);
+    if (day && content.contains(day)) return day;
+    const board = hit?.closest(".board");
+    if (!board || !content.contains(board)) return null;
+    return [...board.querySelectorAll(".day-column")].find(column => {
+      const rect = column.getBoundingClientRect();
+      return x >= rect.left && x <= rect.right;
+    }) || null;
+  }
+
+  // Move the placeholder before the first card whose midpoint is below the pointer.
+  // Holding over the placeholder preserves its position and prevents flickering between slots.
+  function updateDropPosition() {
+    const d = drag;
+    const day = dayUnderPointer(d.x, d.y);
+    d.valid = Boolean(day && state.days.includes(day.dataset.day));
+    if (!d.valid) {
+      d.day?.classList.remove("activity-drop-day");
+      return;
+    }
+    if (d.day !== day) d.day?.classList.remove("activity-drop-day");
+    day.classList.add("activity-drop-day");
+    d.day = day;
+    const space = d.placeholder.getBoundingClientRect();
+    if (d.placeholder.parentElement === day && d.y >= space.top && d.y <= space.bottom) return;
+    const cards = [...day.querySelectorAll(".activity:not(.drag-source)")];
+    const next = cards.find(card => {
+      const rect = layoutRect(card);
+      return d.y < rect.top + rect.height / 2;
+    }) || day.querySelector("[data-addday]");
+    if (d.placeholder.parentElement === day && d.placeholder.nextElementSibling === next) return;
+    // Ignore the hidden source when checking whether the placeholder is already in the right slot.
+    let following = d.placeholder.nextElementSibling;
+    if (following === d.card) following = following.nextElementSibling;
+    if (d.placeholder.parentElement === day && following === next) return;
+    animateLayout(() => day.insertBefore(d.placeholder, next));
+  }
+
+  // Scroll automatically near an edge so later trip days remain reachable without releasing the card.
+  function edgeSpeed(value, start, end, edge = 72, max = 18) {
+    const zone = Math.min(edge, (end - start) / 3);
+    if (zone <= 0) return 0;
+    if (value < start + zone) return -max * Math.min(1, (start + zone - value) / zone);
+    if (value > end - zone) return max * Math.min(1, (value - end + zone) / zone);
+    return 0;
+  }
+
+  function dragFrame() {
+    const d = drag;
+    if (!d?.ghost) return;
+    d.ghost.style.transform = `translate3d(${d.x - d.offsetX}px, ${d.y - d.offsetY}px, 0)`;
+    const board = content.querySelector(".board");
+    if (board) {
+      const rect = board.getBoundingClientRect();
+      if (d.y >= Math.max(0, rect.top) && d.y <= Math.min(window.innerHeight, rect.bottom) &&
+          d.x >= rect.left - 16 && d.x <= rect.right + 16) {
+        board.scrollLeft += edgeSpeed(d.x, rect.left, Math.min(rect.right, window.innerWidth));
+      }
+    }
+    const bounds = content.getBoundingClientRect();
+    if (d.x >= bounds.left - 16 && d.x <= bounds.right + 16) {
+      const speed = edgeSpeed(d.y, 0, window.innerHeight, 64, 16);
+      if (speed) window.scrollBy({ top: speed, behavior: "instant" });
+    }
+    updateDropPosition();
+    d.frame = requestAnimationFrame(dragFrame);
+  }
+
+  // Remove the floating card and placeholder on drop, cancellation or view change.
+  // On a valid drop, keep the real card in the previewed position while the API saves it.
+  function clearDrag(keepPosition = false) {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    cancelAnimationFrame(d.frame);
+    if (keepPosition && d.placeholder?.isConnected) d.placeholder.before(d.card);
+    d.card.classList.remove("drag-source");
+    d.ghost?.remove();
+    d.placeholder?.remove();
+    d.day?.classList.remove("activity-drop-day");
+    document.body.classList.remove("itinerary-drag-active");
+    if (content.hasPointerCapture(d.pointerId)) content.releasePointerCapture(d.pointerId);
+  }
+
+  // The whole card is draggable with a mouse; use the grip on touch screens to preserve page scrolling.
+  content.addEventListener("pointerdown", e => {
+    if (drag || reorderPending || state.filter !== "all" || !e.isPrimary || e.button !== 0) return;
+    const card = e.target.closest(".activity-draggable");
+    if (!card || e.target.closest("button, a, input, select, textarea, [contenteditable]")) return;
+    if (e.pointerType === "touch" && !e.target.closest(".drag-handle")) return;
+    drag = { card, id: Number(card.dataset.id), pointerId: e.pointerId,
+      startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY };
+    e.preventDefault();
+  });
+
+  // Require a small movement before lifting so clicking a card does not accidentally reorder it.
+  window.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (!drag.ghost && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 5) liftCard();
+    if (drag?.ghost) e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener("pointerup", e => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const d = drag;
+    if (!d.ghost) { clearDrag(); return; }
+    d.x = e.clientX;
+    d.y = e.clientY;
+    updateDropPosition();
+    if (!d.valid) { clearDrag(); return; }
+    const date = d.day.dataset.day;
+    let next = d.placeholder.nextElementSibling;
+    while (next && !next.matches(".activity:not(.drag-source)")) next = next.nextElementSibling;
+    const beforeId = next ? Number(next.dataset.id) : null;
+    const activity = state.activities.find(a => a.activity_id === d.id);
+    const oldOrder = activity ? acts(activity.activity_date) : [];
+    const oldIndex = oldOrder.findIndex(a => a.activity_id === d.id);
+    // Avoid an unnecessary network request when the card is dropped back in its original position.
+    const unchanged = activity && activity.activity_date === date &&
+      (oldOrder[oldIndex + 1]?.activity_id ?? null) === beforeId;
+    clearDrag(!unchanged);
+    if (!unchanged) moveActivity(d.id, date, beforeId);
+  });
+
+  // Cancel safely when the browser loses the pointer or the user presses Escape.
+  window.addEventListener("pointercancel", e => {
+    if (drag?.pointerId === e.pointerId) clearDrag();
+  });
+  content.addEventListener("lostpointercapture", e => {
+    if (e.target === content && drag?.pointerId === e.pointerId) clearDrag();
+  });
+  window.addEventListener("blur", () => clearDrag());
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") clearDrag();
+  });
+  // Prevent a native browser drag from competing with the visual card drag.
+  content.addEventListener("dragstart", e => {
+    if (e.target.closest(".activity")) e.preventDefault();
+  });
+
+  // ==========================================
   // 18. STATUS FILTER
   // ==========================================
 
@@ -1169,7 +1414,7 @@
     "change",
     (e) => {
       state.filter = e.target.value;
-
+      clearDrag();
       renderItinerary();
     },
   );
