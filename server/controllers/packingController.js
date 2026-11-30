@@ -4,6 +4,9 @@
 
 const Packing = require('../models/packingModel');
 const { serverError } = require('../utils/errors');
+const Trip = require('../models/tripModel');
+const weatherService = require('../services/weatherService');
+const packingAi = require('../services/packingAiService');
 
 
 // Available categories that must match the database enum
@@ -206,6 +209,48 @@ exports.deleteItem = async (req, res) => {
     const deleted = await Packing.remove(itemId, found.item.trip_id);
     if (!deleted) return itemNotFound(res);
     res.json({ deleted: true, item_id: itemId });
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+// POST /api/trips/:tripId/packing/generate
+// Ask the AI for packing suggestions based on the destination, dates and weather.
+// Nothing is saved: the user adds the suggestions they want with POST /api/trips/:tripId/packing.
+exports.generateSuggestions = async (req, res) => {
+  try {
+    const tripId = parseId(req.params.tripId);
+    if (!tripId) return badRequest(res, 'Invalid trip id.', 'tripId');
+    if (!(await Packing.getTripAccess(tripId, req.user.id))) return tripNotFound(res);
+
+    const trip = await Trip.findById(tripId);
+    if (!trip) return tripNotFound(res);
+    const existingItems = await Packing.listByTrip(tripId);
+
+    // Weather helps the suggestions, but they can still be made without it
+    let weather = null;
+    try {
+      weather = await weatherService.getTripWeather(trip);
+    } catch (err) {
+      if (!(err instanceof weatherService.WeatherError)) throw err;
+    }
+
+    let items;
+    try {
+      items = await packingAi.generateSuggestions({ trip, weather, existingItems });
+    } catch (err) {
+      if (err instanceof packingAi.AiError) {
+        return res.status(err.status).json({ error: err.message });
+      }
+      throw err;
+    }
+
+    res.json({
+      trip_id: tripId,
+      items,
+      weather: weather ? weather.days : [],
+      note: weather ? weather.note : 'Weather is unavailable, so suggestions are based on the destination and dates.',
+    });
   } catch (err) {
     serverError(res, err);
   }

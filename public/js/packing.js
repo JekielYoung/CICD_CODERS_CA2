@@ -53,8 +53,11 @@
     suggestions: [],
     weather: [],
     weatherNote: "",
-    isPreview: false,
+    generated: false,       // true once the AI has returned suggestions
+    generating: false,      // true while waiting for the AI
+    suggestionError: "",
     addingTo: null, // which category has its inline add form open
+    expanded: new Set(), // finished categories the user has opened again
   };
 
   let tripId = null;
@@ -202,9 +205,44 @@
     state.filter === "all" ||
     (state.filter === "packed" ? item.is_checked : !item.is_checked);
 
+  // Shown before each category name, so the list is quicker to scan
+  const CATEGORY_ICONS = {
+    Documents: "📄",
+    Clothing: "👕",
+    Electronics: "🔌",
+    Toiletries: "🧴",
+    Others: "📦",
+  };
+
+  // Still to pack first, packed items last; the order inside each group stays the same
+  const packedLast = (items) =>
+    [...items].sort((a, b) => Number(a.is_checked) - Number(b.is_checked));
+
+  // Bin icon for the delete button (an SVG, so no image file is needed)
+  function binIcon() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "17");
+    svg.setAttribute("height", "17");
+    svg.setAttribute("aria-hidden", "true");
+
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", "M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+
+    svg.append(path);
+    return svg;
+  }
+
   function buildItemRow(item) {
     const row = document.createElement("div");
     row.className = "check-row pk-item";
+    row.classList.toggle("is-packed", item.is_checked);
     row.dataset.itemId = item.item_id;
 
     const label = document.createElement("label");
@@ -238,7 +276,8 @@
       const del = document.createElement("button");
       del.type = "button";
       del.className = "pk-del";
-      del.textContent = "Delete";
+      del.append(binIcon());
+      del.title = "Delete";
       del.setAttribute("aria-label", `Delete ${item.item_name}`);
       del.addEventListener("click", () => deleteItem(row, item));
       right.append(del);
@@ -256,17 +295,48 @@
     head.className = "pk-cat-head";
 
     const title = document.createElement("h2");
-    title.textContent = category;
+    const icon = document.createElement("span");
+    icon.className = "pk-cat-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = CATEGORY_ICONS[category] || "📦";
+    title.append(icon, category);
+
+    const packedHere = items.filter((i) => i.is_checked).length;
+    const allPacked = items.length > 0 && packedHere === items.length;
 
     const count = document.createElement("span");
     count.className = "pk-count";
-    const packedHere = items.filter((i) => i.is_checked).length;
-    count.textContent = `${packedHere} of ${items.length}`;
+    count.classList.toggle("is-done", allPacked);
+    count.textContent = allPacked ? "✓ All packed" : `${packedHere} of ${items.length}`;
 
     head.append(title, count);
     panel.append(head);
 
-    const shown = items.filter(visible);
+    // A finished category folds down to its heading (only in the "All" view,
+    // so "Packed" still lists everything). Show / Hide opens it again.
+    if (!allPacked) state.expanded.delete(category); // fold again next time it is finished
+    const foldable = allPacked && state.filter === "all";
+    const folded = foldable && !state.expanded.has(category);
+
+    if (foldable) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "pk-fold";
+      toggle.textContent = folded ? "Show" : "Hide";
+      toggle.setAttribute("aria-expanded", String(!folded));
+      toggle.setAttribute("aria-label", `${folded ? "Show" : "Hide"} ${category} items`);
+      toggle.addEventListener("click", () => {
+        if (folded) state.expanded.add(category);
+        else state.expanded.delete(category);
+        render();
+      });
+      head.append(toggle);
+    }
+
+    panel.classList.toggle("is-folded", folded);
+    if (folded) return panel;
+
+    const shown = packedLast(items.filter(visible));
 
     if (shown.length === 0) {
       const none = document.createElement("p");
@@ -285,7 +355,7 @@
     } else {
       const addBtn = document.createElement("button");
       addBtn.type = "button";
-      addBtn.className = "dashed pk-add-btn";
+      addBtn.className = "pk-add-btn";
       addBtn.textContent = "+ Add item";
       addBtn.addEventListener("click", () => {
         state.addingTo = category;
@@ -459,64 +529,78 @@
   // 8. SMART PACKING SUGGESTIONS
   // ==========================================
   //
-  // Weather is real data from GET /api/trips/:tripId/weather.
-  // The suggestions endpoint is not built yet, so until it is, the suggested
-  // items are clearly-marked PREVIEW samples.
+  // Weather:     GET  /api/trips/:tripId/weather           (on page load)
+  // Suggestions: POST /api/trips/:tripId/packing/generate  (only when the user
+  //              clicks Generate / Regenerate, because each call uses the AI
+  //              and is rate limited to 10 per user every 15 minutes)
 
-  function previewSuggestions() {
-    const destination = state.trip?.destination || "your destination";
-
-    return {
-      preview: true,
-      items: [
-        { item_name: "Waterproof jacket", category: "Clothing", reason: "Rain expected on 3 of 5 days" },
-        { item_name: "Thermal base layers", category: "Clothing", reason: "Lows near 2°C" },
-        { item_name: "Compact umbrella", category: "Clothing", reason: "Showery spells, lots of walking planned" },
-        { item_name: "EU plug adapter (Type C/E)", category: "Electronics", reason: "France uses Type C/E sockets at 230V" },
-        { item_name: "Moisturiser and lip balm", category: "Toiletries", reason: "Cold, dry air in winter" },
-      ],
-    };
-  }
-
-  async function loadSuggestions() {
-    // Ask for the weather and the suggested items at the same time
-    const [weatherResult, itemsResult] = await Promise.allSettled([
-      api(endpoint("/weather")),
-      api(endpoint("/packing/suggestions")),
-    ]);
-
-    // Weather: show the error message if it fails, never sample numbers
-    if (weatherResult.status === "fulfilled") {
-      state.weather = weatherResult.value.days || [];
-      state.weatherNote = weatherResult.value.note || "";
-    } else {
+  async function loadWeather() {
+    try {
+      const data = await api(endpoint("/weather"));
+      state.weather = data.days || [];
+      state.weatherNote = data.note || "";
+    } catch (error) {
+      // Show the error message, never sample numbers
       state.weather = [];
-      state.weatherNote =
-        weatherResult.reason?.message || "Weather is unavailable right now.";
-    }
-
-    // Suggested items: samples only while the endpoint does not exist (404)
-    state.isPreview =
-      itemsResult.status === "rejected" && itemsResult.reason?.status === 404;
-
-    if (state.isPreview) {
-      state.suggestions = previewSuggestions().items;
-    } else {
-      state.suggestions = itemsResult.value?.items || [];
+      state.weatherNote = error.message || "Weather is unavailable right now.";
     }
 
     renderSuggestions();
-    showBanner();
+  }
+
+  async function generateSuggestions() {
+    if (state.generating) return; // one request at a time
+
+    state.generating = true;
+    state.suggestionError = "";
+    renderSuggestions();
+
+    try {
+      const data = await api(endpoint("/packing/generate"), { method: "POST" });
+
+      state.suggestions = data.items || [];
+      state.generated = true;
+
+      // The response carries the weather the suggestions were based on
+      if (data.weather?.length) state.weather = data.weather;
+      if (data.note) state.weatherNote = data.note;
+    } catch (error) {
+      // e.g. 429 "Too many suggestion requests..." or 503 "The AI service is busy..."
+      state.suggestionError =
+        error.message || "Could not generate suggestions. Please try again.";
+    } finally {
+      state.generating = false;
+      renderSuggestions();
+    }
+  }
+
+  // Shows "Generating…" on the button and stops double clicks while waiting
+  function renderGenerateButtons() {
+    const button = $("#suggRegen");
+
+    button.textContent = state.generating
+      ? "Generating…"
+      : state.generated
+        ? "Regenerate suggestions"
+        : "Generate suggestions";
+    button.disabled = state.generating;
+    button.setAttribute("aria-busy", String(state.generating));
+  }
+
+  // A one-line message in place of the suggestion cards
+  function listMessage(text) {
+    const node = document.createElement("p");
+    node.className = "disclaimer";
+    node.textContent = text;
+    return node;
   }
 
   function renderSuggestions() {
-    $("#suggPreviewBadge").hidden = !state.isPreview;
+    renderGenerateButtons();
 
     const destination = state.trip?.destination || "this trip";
 
-    $("#suggContextTitle").textContent = state.isPreview
-      ? `Smart list preview for ${destination}`
-      : `Smart list for ${destination}`;
+    $("#suggContextTitle").textContent = `Smart list for ${destination}`;
 
     $("#suggContextBody").textContent = state.weatherNote;
 
@@ -544,12 +628,27 @@
     const list = $("#suggList");
     list.replaceChildren();
 
+    if (state.generating) {
+      list.append(listMessage("Generating suggestions for this trip… this can take a few seconds."));
+      return;
+    }
+
+    if (state.suggestionError) {
+      list.append(listMessage(state.suggestionError));
+      return;
+    }
+
+    if (!state.generated) {
+      list.append(listMessage(
+        "Click “Generate suggestions” for items that fit this trip's destination, dates and weather."
+      ));
+      return;
+    }
+
     if (state.suggestions.length === 0) {
-      const done = document.createElement("p");
-      done.className = "disclaimer";
-      done.textContent =
-        "No suggestions right now. Everything suggested is already on your list.";
-      list.append(done);
+      list.append(listMessage(
+        "Everything suggested is on your list. Click “Regenerate suggestions” for more ideas."
+      ));
       return;
     }
 
@@ -611,7 +710,6 @@
 
         state.suggestions = state.suggestions.filter((s) => s !== suggestion);
 
-        showBanner();
         await load();
         renderSuggestions();
         toast(`Added “${suggestion.item_name}”.`);
@@ -625,17 +723,6 @@
     card.append(row, actions);
 
     return card;
-  }
-
-  function showBanner() {
-    const banner = $("#packBanner");
-    banner.classList.remove("hidden");
-
-    $("#packBannerTitle").textContent = state.isPreview
-      ? `Smart list preview for ${state.trip?.destination || "this trip"}`
-      : `Smart list for ${state.trip?.destination || "this trip"}`;
-
-    $("#packBannerBody").textContent = state.weatherNote;
   }
 
   // ==========================================
@@ -679,8 +766,30 @@
     }
   });
 
-  $("#suggRegen").addEventListener("click", loadSuggestions);
-  $("#packBannerRegen").addEventListener("click", loadSuggestions);
+  // Smart packing column on the right: shown or hidden with the ☰ button.
+  // The list on the left stays usable either way. The choice is remembered.
+  const SUGG_OPEN_KEY = "orbit_packing_suggestions_open";
+
+  function setSuggestionsOpen(open) {
+    $("#suggPanel").hidden = !open;
+    $("#packWorkspace").classList.toggle("is-sugg-open", open);
+    $("#suggToggle").setAttribute("aria-expanded", String(open));
+    localStorage.setItem(SUGG_OPEN_KEY, open ? "1" : "0");
+  }
+
+  const suggestionsOpen = () => !$("#suggPanel").hidden;
+
+  $("#suggToggle").addEventListener("click", () => setSuggestionsOpen(!suggestionsOpen()));
+
+  $("#suggClose").addEventListener("click", () => {
+    setSuggestionsOpen(false);
+    $("#suggToggle").focus(); // back to the button that can reopen it
+  });
+
+  $("#suggRegen").addEventListener("click", generateSuggestions);
+
+  // Restore the user's last choice (closed by default)
+  setSuggestionsOpen(localStorage.getItem(SUGG_OPEN_KEY) === "1");
 
   $("#inviteBtn").addEventListener("click", () =>
     toast("Invite is handled on the Itinerary tab."),
@@ -750,7 +859,7 @@
       renderAvatars();
 
       await load();
-      await loadSuggestions();
+      await loadWeather();
     } catch (error) {
       $("#packLoading").classList.add("hidden");
       showAlert(error.message || "Could not load this page.");
